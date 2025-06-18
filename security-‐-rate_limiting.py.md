@@ -58,7 +58,7 @@ sequenceDiagram
             RateLimiter->>TokenCounts: Clean old entries (>1hr)
             RateLimiter->>TokenCounts: Sum recent tokens
             alt Token limit exceeded
-                RateLimiter-->>Client: Return token limit error
+                RateLimiter-->>RateLimiter: Return token limit error
             else Tokens OK
                 RateLimiter->>TokenCounts: Record token usage
             end
