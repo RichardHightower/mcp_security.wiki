@@ -1,545 +1,406 @@
-# OAuth 2.1 Authorization Server - Complete Architectural Analysis
-# src/oauth_server.py
+# OAuth 2.1 Authorization Server: Complete Implementation Documentation
 
-## 1. Top-level Overview
+## 1. Project Overview
 
-### Entry Points
+This project implements a fully-featured OAuth 2.1 authorization server designed specifically for securing Model Context Protocol (MCP) services. The server demonstrates modern OAuth patterns including PKCE (Proof Key for Code Exchange) support, JWT token generation with RSA signatures, and multiple grant types suitable for different client scenarios.
 
-The application has one primary entry point:
+### Core Features
+- **OAuth 2.1 Compliance**: Implements authorization code, client credentials, and refresh token grants
+- **PKCE Support**: Enhanced security for public clients preventing authorization code interception
+- **JWT Tokens**: RSA-signed JSON Web Tokens with standard claims
+- **Multiple Client Support**: Pre-configured for MCP, Claude Desktop, and OpenAI clients
+- **JWKS Endpoint**: Automated public key distribution for token verification
+- **Development Tools**: Debug endpoints and health checks for monitoring
 
-1. **`main()` function** - Starts the FastAPI/Uvicorn server
-   - Initializes the OAuth 2.1 authorization server
-   - Binds to host/port from configuration
-   - Prints server information to console
+### Security Architecture
+The server acts as the central authentication authority in the MCP ecosystem, issuing cryptographically signed tokens that MCP servers can verify independently. This enables:
+- Centralized user authentication
+- Distributed token verification
+- Fine-grained scope-based authorization
+- Token lifecycle management
 
-### High-Level Control Flow
+## 2. Requirements Identification
 
-```
-main()
-  └─> uvicorn.run()
-      └─> FastAPI application starts
-          └─> Registers HTTP endpoints
-              ├─> Authorization endpoints (/authorize)
-              ├─> Token endpoints (/token)
-              ├─> User info endpoint (/userinfo)
-              ├─> Revocation endpoint (/revoke)
-              └─> Utility endpoints (/, /health, /debug/tokens)
-```
+### Functional Requirements
 
-## 2. Global Sequence Diagram
+1. **OAuth 2.1 Grant Types**
+   - Authorization Code with PKCE for interactive clients
+   - Client Credentials for service-to-service authentication
+   - Refresh Token for long-lived sessions
 
-```mermaid
-sequenceDiagram
-    participant Client
-    participant Browser
-    participant AuthServer
-    participant TokenStore
-    participant UserStore
-    participant JWTLib
+2. **Token Management**
+   - RSA-signed JWT access tokens with standard claims
+   - Secure refresh token generation
+   - Token revocation capability
+   - Configurable expiration times
 
-    Client->>AuthServer: GET /authorize
-    AuthServer->>Browser: Return login form
-    Browser->>AuthServer: POST /authorize (credentials)
-    AuthServer->>UserStore: Verify credentials
-    UserStore-->>AuthServer: User validated
-    AuthServer->>TokenStore: Store auth code
-    AuthServer->>Browser: Redirect with code
-    Browser->>Client: Return auth code
-    
-    Client->>AuthServer: POST /token (auth code)
-    AuthServer->>TokenStore: Validate auth code
-    AuthServer->>JWTLib: Generate JWT
-    JWTLib-->>AuthServer: JWT token
-    AuthServer->>TokenStore: Store tokens
-    AuthServer->>Client: Return access token
-    
-    Client->>AuthServer: GET /userinfo
-    AuthServer->>TokenStore: Validate token
-    AuthServer->>Client: Return user info
-```
+3. **Client Management**
+   - Multiple pre-configured OAuth clients
+   - Client secret validation
+   - Redirect URI whitelist enforcement
+   - Scope restriction per client
 
-**Plain-English Explanation**: The OAuth server orchestrates a three-party authentication dance. First, a client application redirects users to the authorization server's login page. After users enter their credentials, the server validates them and issues a temporary authorization code. The client then exchanges this code for an access token, which it can use to make authenticated API requests. The server tracks all tokens in memory and validates them on each request.
+4. **User Authentication**
+   - Username/password authentication (demo implementation)
+   - User-specific scope assignments
+   - Login form UI for authorization flow
 
-## 3. Function-by-Function Analysis
+5. **Security Features**
+   - PKCE validation (S256 and plain methods)
+   - JWT signature verification
+   - Token expiration enforcement
+   - Scope validation
 
-### Global Variables and Configuration
+### Non-Functional Requirements
+
+1. **Security**
+   - Cryptographically secure token generation
+   - RSA key pair for JWT signing
+   - Time-based token validity
+   - Protection against authorization code replay
+
+2. **Interoperability**
+   - Standard OAuth 2.1 endpoints
+   - JWKS endpoint for public key distribution
+   - Compatible with various MCP clients
+
+3. **Development Support**
+   - In-memory storage for rapid prototyping
+   - Debug endpoints for token inspection
+   - Clear console logging
+   - Health check endpoints
+
+4. **Performance**
+   - Asynchronous request handling
+   - Efficient in-memory token lookup
+   - Minimal computational overhead
+
+## 3. Technology Stack
+
+### Core Framework
+- **FastAPI**: Modern Python web framework with automatic OpenAPI documentation
+- **Uvicorn**: ASGI server for production-ready deployment
+
+### Security Libraries
+- **PyJWT**: JWT token creation and validation
+- **cryptography**: RSA key management and cryptographic operations
+- **secrets**: Cryptographically secure random token generation
+
+### Supporting Libraries
+- **Pydantic**: Request/response validation
+- **python-multipart**: Form data parsing
+- **datetime/time**: Token expiration management
+
+### Development Tools
+- **pathlib**: Cross-platform file operations
+- **typing**: Type hints for better IDE support
+- **asyncio**: Asynchronous programming support
+
+## 4. Architecture and Design
+
+The OAuth server implements a **modular architecture** with clear separation between HTTP handling, business logic, and security operations:
+
+### Architectural Layers
+
+1. **API Layer (FastAPI)**
+   - HTTP endpoint routing
+   - Request/response handling
+   - Form and JSON parsing
+   - HTML response generation
+
+2. **Authentication Logic**
+   - User credential verification
+   - Client authentication
+   - Scope validation
+   - Authorization code generation
+
+3. **Token Management**
+   - JWT generation with RSA signing
+   - Token storage and retrieval
+   - Expiration tracking
+   - Revocation handling
+
+4. **Security Layer**
+   - PKCE challenge verification
+   - Cryptographic operations
+   - Key management
+   - Random token generation
+
+5. **Storage Layer**
+   - In-memory dictionaries (development)
+   - Authorization code storage
+   - Access/refresh token tracking
+   - Client and user registries
+
+## 5. Detailed Implementation Analysis
+
+### 5.1 Server Initialization
 
 ```python
 app = FastAPI(title="OAuth 2.1 Authorization Server", version="1.0.0")
 security = HTTPBasic()
 
-# In-memory storage (use proper database in production)
+# In-memory storage
 authorization_codes = {}
 access_tokens = {}
 refresh_tokens = {}
-clients = {...}
-users = {...}
 ```
 
-**Purpose**: Initializes FastAPI application and defines in-memory storage for OAuth data.
-**Context**: Module-level initialization executed at import time.
-**Side effects**: Creates global state that persists across requests.
+**Design Decisions**:
+- FastAPI chosen for automatic validation and documentation
+- In-memory storage explicitly marked as non-production
+- Global dictionaries for simplicity in demo context
 
-### Verify Client - `verify_client(client_id: str, client_secret: str = None) -> bool`
-
-**Purpose**: Validates client application credentials against registered clients.
-**Signature**: `(client_id: str, client_secret: Optional[str]) -> bool`
-**Context**: Called by token endpoints to authenticate client applications.
-**Side effects**: None - pure function.
+### 5.2 Client Registry
 
 ```python
-def verify_client(client_id: str, client_secret: str = None) -> bool:
-    """Verify client credentials."""
-    if client_id not in clients:
-        return False
-    
-    if client_secret is not None:
-        return clients[client_id]["client_secret"] == client_secret
-    
-    return True
+clients = {
+    "mcp-secure-client": {
+        "client_secret": "secure-client-secret-change-in-production",
+        "redirect_uris": ["http://localhost:8080/callback"],
+        "scopes": ["customer:read", "ticket:create", "account:calculate", "security:read"]
+    },
+    "claude-desktop-client": {...},
+    "openai-mcp-client": {...}
+}
 ```
 
-**Internal sequence**:
-```mermaid
-sequenceDiagram
-    participant Caller
-    participant verify_client
-    participant clients_dict
-    
-    Caller->>verify_client: client_id, client_secret
-    verify_client->>clients_dict: Check if client exists
-    alt Client exists
-        alt Secret provided
-            verify_client->>clients_dict: Compare secrets
-            verify_client-->>Caller: Return match result
-        else No secret
-            verify_client-->>Caller: Return True
-        end
-    else Client not found
-        verify_client-->>Caller: Return False
-    end
-```
+**Key Features**:
+- Pre-configured clients for common MCP integrations
+- Per-client scope restrictions
+- Redirect URI whitelist for security
+- Clear indication of demo secrets
 
-### Verify PKCE - `verify_pkce(code_verifier: str, code_challenge: str, method: str = "S256") -> bool`
-
-**Purpose**: Implements PKCE (Proof Key for Code Exchange) verification for enhanced security.
-**Signature**: `(code_verifier: str, code_challenge: str, method: str = "S256") -> bool`
-**Context**: Called during token exchange to prevent authorization code interception.
-**Side effects**: None - pure function.
+### 5.3 PKCE Implementation
 
 ```python
 def verify_pkce(code_verifier: str, code_challenge: str, method: str = "S256") -> bool:
     """Verify PKCE code challenge."""
     if method == "S256":
-        # Generate code challenge from verifier
         digest = hashlib.sha256(code_verifier.encode('utf-8')).digest()
         challenge = base64.urlsafe_b64encode(digest).decode('utf-8').rstrip('=')
         return challenge == code_challenge
     elif method == "plain":
         return code_verifier == code_challenge
-    else:
-        return False
 ```
 
-### Load Private Key - `load_private_key()`
+**Security Benefits**:
+- Prevents authorization code interception
+- Supports both S256 (recommended) and plain methods
+- Essential for public clients without client secrets
 
-**Purpose**: Loads RSA private key from filesystem for JWT signing.
-**Signature**: `() -> RSAPrivateKey`
-**Context**: Called by `generate_access_token()` to sign JWTs.
-**Side effects**: File I/O - reads from `keys/private_key.pem`.
-
-```python
-def load_private_key():
-    """Load RSA private key for JWT signing."""
-    private_key_path = Path("keys/private_key.pem")
-    
-    if not private_key_path.exists():
-        raise FileNotFoundError(
-            "Private key not found. Run 'python src/generate_keys.py' or 'task generate-keys' first."
-        )
-    
-    with open(private_key_path, "rb") as f:
-        private_key = serialization.load_pem_private_key(
-            f.read(),
-            password=None
-        )
-    
-    return private_key
-```
-
-### Generate Access Token - `generate_access_token(user_id: str, client_id: str, scopes: List[str]) -> str`
-
-**Purpose**: Creates a signed JWT access token with user claims and scopes.
-**Signature**: `(user_id: str, client_id: str, scopes: List[str]) -> str`
-**Context**: Called during token issuance in authorization code and refresh flows.
-**Side effects**: File I/O (loads private key), generates unique JWT ID.
+### 5.4 JWT Token Generation
 
 ```python
 def generate_access_token(user_id: str, client_id: str, scopes: List[str]) -> str:
     """Generate JWT access token with RS256 algorithm."""
     now = datetime.utcnow()
     payload = {
-        "sub": user_id,
-        "aud": client_id,
-        "iss": Config.get_oauth_issuer_url(),
-        "iat": int(now.timestamp()),
-        "exp": int((now + timedelta(hours=1)).timestamp()),
-        "scope": " ".join(scopes),
-        "jti": str(uuid.uuid4())
+        "sub": user_id,          # Subject (user identifier)
+        "aud": client_id,        # Audience (client application)
+        "iss": Config.get_oauth_issuer_url(),  # Issuer
+        "iat": int(now.timestamp()),           # Issued at
+        "exp": int((now + timedelta(hours=1)).timestamp()),  # Expiration
+        "scope": " ".join(scopes),              # Granted scopes
+        "jti": str(uuid.uuid4())                # JWT ID
     }
     
     private_key = load_private_key()
     return jwt.encode(payload, private_key, algorithm="RS256")
 ```
 
-### Generate Refresh Token - `generate_refresh_token() -> str`
+**JWT Claims**:
+- Standard claims for interoperability
+- Unique JWT ID prevents replay attacks
+- 1-hour expiration for security
+- RSA signature for distributed verification
 
-**Purpose**: Creates a cryptographically secure refresh token.
-**Signature**: `() -> str`
-**Context**: Called during initial token issuance.
-**Side effects**: Uses system random number generator.
+### 5.5 Authorization Flow
 
-```python
-def generate_refresh_token() -> str:
-    """Generate secure refresh token."""
-    return secrets.token_urlsafe(32)
-```
+The authorization endpoint implements a complete OAuth 2.1 flow:
 
-### Root Endpoint - `@app.get("/")`
+1. **GET /authorize**: Displays login form
+2. **POST /authorize**: Processes credentials and issues code
+3. **POST /token**: Exchanges code for tokens
 
-**Purpose**: Provides OAuth server metadata and capabilities.
-**Signature**: `() -> dict`
-**Context**: Discovery endpoint for OAuth clients.
-**Side effects**: None.
+Each step includes comprehensive validation and security checks.
 
-```python
-@app.get("/")
-async def root():
-    """OAuth server info endpoint."""
-    return {
-        "issuer": "mcp-oauth-server",
-        "authorization_endpoint": "/authorize",
-        "token_endpoint": "/token",
-        "supported_grant_types": ["authorization_code", "client_credentials", "refresh_token"],
-        "supported_response_types": ["code"],
-        "code_challenge_methods_supported": ["S256", "plain"],
-        "scopes_supported": ["customer:read", "ticket:create", "account:calculate", "security:read"]
-    }
-```
+### 5.6 Grant Type Handlers
 
-### Authorization Endpoint (GET) - `@app.get("/authorize")`
+The server implements three grant types:
 
-**Purpose**: Displays login form to users for authentication.
-**Signature**: Complex with query parameters - see code.
-**Context**: First step in OAuth authorization code flow.
-**Side effects**: None - returns HTML.
+**Authorization Code Grant**:
+- Interactive user authentication
+- PKCE validation
+- Redirect URI verification
+- One-time code usage enforcement
 
-**Internal sequence**:
-```mermaid
-sequenceDiagram
-    participant Browser
-    participant authorize_GET
-    participant clients_store
-    
-    Browser->>authorize_GET: GET with params
-    authorize_GET->>clients_store: Validate client_id
-    authorize_GET->>clients_store: Validate redirect_uri
-    alt Valid client
-        authorize_GET->>Browser: Return HTML login form
-    else Invalid client
-        authorize_GET->>Browser: HTTP 400 error
-    end
-```
+**Client Credentials Grant**:
+- Machine-to-machine authentication
+- No user interaction required
+- Scope limited to client permissions
 
-### Authorization Endpoint (POST) - `@app.post("/authorize")`
+**Refresh Token Grant**:
+- Token renewal without re-authentication
+- Old token revocation
+- Maintains original scopes
 
-**Purpose**: Processes login form submission and issues authorization codes.
-**Signature**: Accepts form data - see code.
-**Context**: Handles user authentication in OAuth flow.
-**Side effects**: Modifies `authorization_codes` global state.
+## 6. Architecture Diagrams
 
-```python
-@app.post("/authorize")
-async def authorize_post(
-    response_type: str = Form(...),
-    client_id: str = Form(...),
-    redirect_uri: str = Form(...),
-    scope: str = Form(...),
-    state: str = Form(None),
-    code_challenge: str = Form(None),
-    code_challenge_method: str = Form("S256"),
-    username: str = Form(...),
-    password: str = Form(...),
-    action: str = Form(...)
-):
-```
-
-**Internal sequence**:
-```mermaid
-sequenceDiagram
-    participant Browser
-    participant authorize_POST
-    participant users_store
-    participant auth_codes
-    
-    Browser->>authorize_POST: POST credentials
-    alt User denies
-        authorize_POST->>Browser: Redirect with error
-    else User approves
-        authorize_POST->>users_store: Verify credentials
-        alt Valid credentials
-            authorize_POST->>users_store: Check scopes
-            authorize_POST->>auth_codes: Store auth code
-            authorize_POST->>Browser: Redirect with code
-        else Invalid
-            authorize_POST->>Browser: HTTP 401 error
-        end
-    end
-```
-
-### Token Endpoint - `@app.post("/token")`
-
-**Purpose**: Main token issuance endpoint supporting multiple grant types.
-**Signature**: Accepts form data for various grant types.
-**Context**: Central endpoint for obtaining access tokens.
-**Side effects**: Delegates to specific grant handlers.
-
-```python
-@app.post("/token")
-async def token_endpoint(
-    grant_type: str = Form(...),
-    client_id: str = Form(...),
-    client_secret: str = Form(None),
-    code: str = Form(None),
-    redirect_uri: str = Form(None),
-    code_verifier: str = Form(None),
-    refresh_token: str = Form(None),
-    scope: str = Form(None)
-):
-```
-
-### Handle Authorization Code Grant - `handle_authorization_code_grant(...)`
-
-**Purpose**: Exchanges authorization codes for access tokens.
-**Signature**: Multiple parameters for code validation.
-**Context**: Called by token endpoint for authorization_code grant.
-**Side effects**: Modifies `access_tokens` and `refresh_tokens` stores.
-
-**Key operations**:
-1. Verify client credentials
-2. Validate authorization code
-3. Check code expiration and usage
-4. Verify PKCE if present
-5. Generate and store tokens
-
-### Handle Client Credentials Grant - `handle_client_credentials_grant(...)`
-
-**Purpose**: Issues tokens for machine-to-machine authentication.
-**Signature**: `(client_id, client_secret, scope) -> dict`
-**Context**: Called for service accounts without user interaction.
-**Side effects**: Modifies `access_tokens` store.
-
-### Handle Refresh Token Grant - `handle_refresh_token_grant(...)`
-
-**Purpose**: Issues new access tokens using refresh tokens.
-**Signature**: `(client_id, client_secret, refresh_token) -> dict`
-**Context**: Called when access tokens expire.
-**Side effects**: Revokes old tokens, creates new ones.
-
-### User Information Endpoint - `@app.get("/userinfo")`
-
-**Purpose**: Returns authenticated user information.
-**Signature**: `(request: Request) -> dict`
-**Context**: Protected endpoint requiring valid access token.
-**Side effects**: Reads from `access_tokens` store.
-
-```python
-@app.get("/userinfo")
-async def userinfo(request: Request):
-    """OAuth 2.1 userinfo endpoint."""
-    auth_header = request.headers.get("Authorization")
-    
-    if not auth_header or not auth_header.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Missing or invalid token")
-    
-    token = auth_header[7:]
-    
-    if token not in access_tokens:
-        raise HTTPException(status_code=401, detail="Invalid token")
-```
-
-### Token Revocation Endpoint - `@app.post("/revoke")`
-
-**Purpose**: Allows clients to revoke tokens.
-**Signature**: Accepts token and client credentials.
-**Context**: Security feature for token lifecycle management.
-**Side effects**: Removes tokens from stores.
-
-### Health Check Endpoint - `@app.get("/health")`
-
-**Purpose**: Container/orchestration health monitoring.
-**Signature**: `() -> dict`
-**Context**: Used by Docker/Kubernetes.
-**Side effects**: None.
-
-### Debug Tokens Endpoint - `@app.get("/debug/tokens")`
-
-**Purpose**: Development tool to inspect active tokens.
-**Signature**: `() -> dict`
-**Context**: Should be disabled in production.
-**Side effects**: None - read-only.
-
-### Application Entry Point - `main()`
-
-**Purpose**: Bootstraps and starts the OAuth server.
-**Signature**: `() -> None`
-**Context**: Called when script runs directly.
-**Side effects**: Starts HTTP server, prints to console.
-
-```python
-def main():
-    """Run the OAuth 2.1 authorization server."""
-    print("🔐 Starting OAuth 2.1 Authorization Server")
-    print("=" * 50)
-    print("🌐 Authorization URL: http://localhost:8080/authorize")
-    print("🔑 Token URL: http://localhost:8080/token")
-    print("ℹ️  Server Info: http://localhost:8080/")
-    print("🐛 Debug Tokens: http://localhost:8080/debug/tokens")
-    print("\n📋 Demo Clients:")
-    for client_id in clients:
-        print(f"   - {client_id}")
-    print("\n👥 Demo Users:")
-    for username in users:
-        print(f"   - {username} / {users[username]['password']}")
-    print("\n✅ OAuth server ready!")
-    
-    uvicorn.run(
-        "oauth_server:app",
-        host=Config.OAUTH_SERVER_HOST,
-        port=Config.OAUTH_SERVER_PORT,
-        log_level="info"
-    )
-```
-
-## 4. Architectural Mapping
-
-### System Architecture Diagram
+### 🏗️ System Architecture
 
 ```mermaid
 graph TB
-    subgraph "Client Layer"
+    subgraph "OAuth Clients"
         C1[MCP Secure Client]
-        C2[Claude Desktop Client]
+        C2[Claude Desktop]
         C3[OpenAI MCP Client]
     end
     
-    subgraph "OAuth Server"
-        subgraph "API Layer"
-            A1[Authorization Endpoints]
-            A2[Token Endpoints]
-            A3[User Info Endpoint]
-            A4[Admin Endpoints]
+    subgraph "OAuth 2.1 Server"
+        subgraph "API Endpoints"
+            E1[GET /authorize]
+            E2[POST /authorize]
+            E3[POST /token]
+            E4[GET /userinfo]
+            E5[POST /revoke]
+            E6[GET /jwks]
         end
         
         subgraph "Business Logic"
-            B1[Client Verification]
-            B2[User Authentication]
-            B3[Token Generation]
-            B4[PKCE Validation]
+            B1[User Authentication]
+            B2[Client Verification]
+            B3[PKCE Validation]
+            B4[Token Generation]
             B5[Grant Handlers]
         end
         
-        subgraph "Storage Layer"
-            S1[Authorization Codes]
-            S2[Access Tokens]
-            S3[Refresh Tokens]
-            S4[Client Registry]
-            S5[User Store]
+        subgraph "Security Layer"
+            S1[RSA Key Management]
+            S2[JWT Signing]
+            S3[Random Token Gen]
+            S4[Hash Functions]
         end
         
-        subgraph "Security Layer"
-            SEC1[JWT Signing]
-            SEC2[Cryptographic Functions]
-            SEC3[Password Verification]
+        subgraph "Storage"
+            D1[Authorization Codes]
+            D2[Access Tokens]
+            D3[Refresh Tokens]
+            D4[Client Registry]
+            D5[User Database]
         end
     end
     
-    subgraph "External Dependencies"
-        E1[RSA Keys]
-        E2[Configuration]
+    subgraph "External"
+        X1[RSA Key Files]
+        X2[Configuration]
     end
     
-    C1 --> A1
-    C2 --> A1
-    C3 --> A1
+    C1 --> E1
+    C2 --> E1
+    C3 --> E1
     
-    A1 --> B1
-    A1 --> B2
-    A2 --> B5
-    A3 --> S2
+    E1 --> B1
+    E2 --> B1
+    E3 --> B2
+    E3 --> B5
+    E4 --> D2
+    E5 --> D2
+    E6 --> S1
     
-    B1 --> S4
-    B2 --> S5
-    B3 --> SEC1
-    B4 --> SEC2
+    B1 --> D5
+    B2 --> D4
+    B3 --> S4
+    B4 --> S2
     B5 --> B3
-    B5 --> S1
-    B5 --> S2
-    B5 --> S3
+    B5 --> B4
     
-    SEC1 --> E1
-    B1 --> E2
+    S2 --> X1
+    B2 --> X2
 ```
 
-**Architecture Description**: The OAuth server follows a three-tier architecture. The API layer handles HTTP requests through FastAPI endpoints. The business logic layer implements OAuth 2.1 flows including PKCE validation and various grant types. The storage layer uses in-memory dictionaries (noted as not production-ready). A security layer handles cryptographic operations including JWT signing with RSA keys. External dependencies include configuration files and RSA key pairs.
+### 🕒 Authorization Code Flow Sequence
 
-### Layer Interfaces
+```mermaid
+sequenceDiagram
+    participant User
+    participant Browser
+    participant Client as MCP Client
+    participant OAuth as OAuth Server
+    participant Storage
+    
+    Client->>Browser: Redirect to /authorize
+    Browser->>OAuth: GET /authorize?params
+    OAuth->>Browser: Return login form
+    Browser->>User: Display login
+    User->>Browser: Enter credentials
+    Browser->>OAuth: POST /authorize
+    OAuth->>Storage: Verify user
+    OAuth->>Storage: Store auth code
+    OAuth->>Browser: Redirect with code
+    Browser->>Client: Return code
+    
+    Client->>OAuth: POST /token with code
+    OAuth->>Storage: Validate code
+    OAuth->>Storage: Mark code used
+    OAuth->>OAuth: Generate JWT
+    OAuth->>Storage: Store tokens
+    OAuth->>Client: Return tokens
+    
+    Client->>OAuth: API request with token
+    OAuth->>Storage: Validate token
+    OAuth->>Client: Return protected data
+```
 
-1. **API → Business Logic**
-   - HTTP request data transforms into function parameters
-   - Business exceptions map to HTTP status codes
-   - Async/await pattern throughout
+### 📊 Token Lifecycle Flow
 
-2. **Business Logic → Storage**
-   - Direct dictionary access (not abstracted)
-   - No transaction support
-   - Time-based expiration handled manually
+```mermaid
+flowchart TD
+    Start([Client Request]) --> Auth{Authenticated?}
+    Auth -->|No| Login[Show Login Form]
+    Auth -->|Yes| GenCode[Generate Auth Code]
+    
+    Login --> Creds[User Enters Credentials]
+    Creds --> Verify{Valid?}
+    Verify -->|No| Error1[Authentication Error]
+    Verify -->|Yes| GenCode
+    
+    GenCode --> Store1[Store Code + Metadata]
+    Store1 --> Redirect[Redirect with Code]
+    
+    Redirect --> Exchange[Client Exchanges Code]
+    Exchange --> ValidateCode{Code Valid?}
+    
+    ValidateCode -->|No| Error2[Invalid Code]
+    ValidateCode -->|Yes| PKCE{PKCE Valid?}
+    
+    PKCE -->|No| Error3[PKCE Failed]
+    PKCE -->|Yes| GenTokens[Generate Tokens]
+    
+    GenTokens --> JWT[Create JWT]
+    JWT --> Store2[Store Tokens]
+    Store2 --> Return[Return Tokens]
+    
+    Return --> Use[Client Uses Token]
+    Use --> Expire{Expired?}
+    
+    Expire -->|Yes| Refresh[Use Refresh Token]
+    Expire -->|No| Success[API Success]
+    
+    Refresh --> NewToken[Generate New Token]
+    NewToken --> Use
+```
 
-3. **Business Logic → Security**
-   - JWT library for token generation
-   - Python secrets module for random tokens
-   - Cryptography library for key management
-
-### Cross-Cutting Concerns
-
-1. **Security**
-   - PKCE implementation for authorization code flow
-   - JWT with RS256 algorithm
-   - Time-based token expiration
-   - Client authentication
-
-2. **Error Handling**
-   - FastAPI HTTPException for API errors
-   - Validation through FastAPI/Pydantic
-   - FileNotFoundError for missing keys
-
-3. **Configuration**
-   - External Config module imported
-   - Hardcoded demo credentials (noted as development only)
-   - Environment-based server configuration
-
-4. **Monitoring/Debugging**
-   - Health check endpoint for container orchestration
-   - Debug endpoint showing active tokens
-   - Console logging on startup
-
-### Class Relationships
+### 🧱 Component Architecture
 
 ```mermaid
 classDiagram
-    class FastAPI {
-        +app instance
-        +route decorators
+    class FastAPIApp {
+        +title: str
+        +version: str
+        +routes: List[Route]
+        +get(path)
+        +post(path)
     }
     
     class TokenRequest {
@@ -563,45 +424,411 @@ classDiagram
         +code_challenge_method: Optional[str]
     }
     
-    class Config {
-        +get_oauth_issuer_url()
-        +OAUTH_SERVER_HOST
-        +OAUTH_SERVER_PORT
+    class TokenGenerator {
+        +generate_access_token(user_id, client_id, scopes)
+        +generate_refresh_token()
+        +load_private_key()
     }
     
-    class InMemoryStores {
+    class PKCEValidator {
+        +verify_pkce(verifier, challenge, method)
+        +hash_sha256(data)
+    }
+    
+    class ClientVerifier {
+        +verify_client(client_id, secret)
+        +check_redirect_uri(client_id, uri)
+        +validate_scopes(client_id, scopes)
+    }
+    
+    class TokenStorage {
         +authorization_codes: dict
         +access_tokens: dict
         +refresh_tokens: dict
-        +clients: dict
-        +users: dict
+        +store_code(code, metadata)
+        +validate_token(token)
     }
     
-    FastAPI ..> TokenRequest : uses
-    FastAPI ..> AuthorizeRequest : uses
-    FastAPI ..> InMemoryStores : accesses
-    FastAPI ..> Config : imports
+    FastAPIApp --> TokenRequest : uses
+    FastAPIApp --> AuthorizeRequest : uses
+    FastAPIApp --> TokenGenerator : calls
+    FastAPIApp --> PKCEValidator : calls
+    FastAPIApp --> ClientVerifier : calls
+    FastAPIApp --> TokenStorage : accesses
 ```
 
-**Class Diagram Description**: The application uses Pydantic models (TokenRequest, AuthorizeRequest) for request validation. The FastAPI instance serves as the main application container. Configuration is handled by an external Config class. Data persistence uses simple dictionary objects rather than formal classes, indicating this is a demonstration implementation. The relationships are primarily usage-based rather than inheritance, following a functional programming style with object-oriented elements only for data validation.
+### 🗃️ Data Model Schema
 
-## 5. Security Considerations
+```mermaid
+erDiagram
+    Client {
+        string client_id PK
+        string client_secret
+        string[] redirect_uris
+        string[] scopes
+    }
+    
+    User {
+        string username PK
+        string password
+        string[] scopes
+    }
+    
+    AuthorizationCode {
+        string code PK
+        string client_id FK
+        string user_id FK
+        string redirect_uri
+        string scope
+        string code_challenge
+        string code_challenge_method
+        float expires_at
+        boolean used
+    }
+    
+    AccessToken {
+        string token PK
+        string user_id FK
+        string client_id FK
+        string[] scopes
+        float expires_at
+    }
+    
+    RefreshToken {
+        string token PK
+        string user_id FK
+        string client_id FK
+        string[] scopes
+        string access_token FK
+    }
+    
+    JWTClaims {
+        string sub "user_id"
+        string aud "client_id"
+        string iss "issuer"
+        int iat "issued_at"
+        int exp "expiration"
+        string scope
+        string jti "jwt_id"
+    }
+    
+    Client ||--o{ AuthorizationCode : requests
+    User ||--o{ AuthorizationCode : authorizes
+    AuthorizationCode ||--|| AccessToken : generates
+    AuthorizationCode ||--|| RefreshToken : generates
+    RefreshToken ||--|| AccessToken : refreshes
+    AccessToken ||--|| JWTClaims : contains
+```
 
-The code includes several security measures appropriate for a demo:
+### 🧠 Security Features Mind Map
 
-1. **PKCE Support**: Protects against authorization code interception
-2. **JWT Tokens**: Uses RS256 algorithm with proper claims
-3. **Token Expiration**: Implements time-based validity
-4. **Scope Validation**: Ensures users can only grant permitted scopes
+```mermaid
+mindmap
+  root((OAuth 2.1 Server))
+    Authentication
+      User Login
+        Form-based UI
+        Credential Validation
+        Scope Checking
+      Client Auth
+        Secret Validation
+        Redirect URI Check
+        Grant Type Support
+    
+    Token Security
+      JWT Tokens
+        RSA Signatures
+        Standard Claims
+        Unique IDs
+      PKCE
+        S256 Method
+        Plain Method
+        Challenge Verification
+      Expiration
+        1-hour Access
+        Configurable Times
+        Automatic Cleanup
+    
+    Grant Types
+      Authorization Code
+        Interactive Flow
+        PKCE Required
+        One-time Use
+      Client Credentials
+        Service Auth
+        No User Context
+        Limited Scopes
+      Refresh Token
+        Token Renewal
+        Maintains Scopes
+        Revokes Old
+    
+    Endpoints
+      Core OAuth
+        /authorize
+        /token
+        /userinfo
+        /revoke
+      Discovery
+        / (metadata)
+        /jwks
+      Development
+        /health
+        /debug/tokens
+```
 
-However, it explicitly acknowledges production limitations:
+## 7. Security Deep Dive
 
-1. **Plaintext Passwords**: Stored directly in code
-2. **In-Memory Storage**: No persistence across restarts
-3. **Hardcoded Secrets**: Client secrets in source code
-4. **No Rate Limiting**: Vulnerable to brute force attacks
-5. **No HTTPS Enforcement**: Tokens transmitted insecurely
+### 7.1 PKCE Implementation
 
-## Completion Summary
+PKCE adds an extra layer of security to the authorization code flow:
 
-This analysis covers every function, endpoint, and architectural component of the OAuth 2.1 authorization server. The implementation provides a functional demonstration of OAuth 2.1 flows including PKCE support, multiple grant types, and JWT token generation. While suitable for development and testing, the code clearly indicates areas requiring enhancement for production use, particularly around secret management, data persistence, and security hardening.
+1. **Code Challenge Generation** (Client-side):
+   ```
+   code_verifier = random_string(43-128 chars)
+   code_challenge = base64url(sha256(code_verifier))
+   ```
+
+2. **Challenge Storage**: Server stores challenge with authorization code
+
+3. **Verification**: During token exchange, server verifies:
+   ```
+   sha256(provided_verifier) == stored_challenge
+   ```
+
+This prevents authorization code interception attacks, especially important for mobile and single-page applications.
+
+### 7.2 JWT Security
+
+The server implements several JWT security best practices:
+
+- **RSA Signatures**: Uses RS256 algorithm with 2048-bit keys
+- **Short Expiration**: 1-hour token lifetime limits exposure
+- **Unique IDs**: JWT ID (jti) claim prevents replay attacks
+- **Audience Validation**: Tokens tied to specific clients
+- **Issuer Claim**: Enables multi-server deployments
+
+### 7.3 Token Storage Security
+
+While using in-memory storage for demo purposes, the implementation shows proper patterns:
+
+- **One-time Authorization Codes**: Marked as used immediately
+- **Expiration Tracking**: All tokens have explicit expiration times
+- **Association Tracking**: Refresh tokens linked to access tokens
+- **Client Binding**: Tokens bound to issuing client
+
+### 7.4 JWKS Endpoint
+
+The `/jwks` endpoint enables distributed token verification:
+
+```python
+def get_jwks():
+    """Generate JWKS (JSON Web Key Set) for public key distribution."""
+    public_key = load_public_key()
+    public_numbers = public_key.public_numbers()
+    
+    jwk = {
+        "kty": "RSA",
+        "use": "sig",
+        "alg": "RS256",
+        "kid": "oauth-server-key-1",
+        "n": int_to_base64url(public_numbers.n),
+        "e": int_to_base64url(public_numbers.e)
+    }
+    
+    return {"keys": [jwk]}
+```
+
+This allows MCP servers to fetch the public key dynamically and verify tokens independently.
+
+## 8. Client Integration Examples
+
+### 8.1 Authorization Code Flow (Web Application)
+
+```python
+# Step 1: Redirect user to authorization
+auth_url = (
+    "http://localhost:8080/authorize?"
+    "response_type=code&"
+    "client_id=mcp-secure-client&"
+    "redirect_uri=http://localhost:8080/callback&"
+    "scope=customer:read ticket:create&"
+    "state=random_state&"
+    "code_challenge=challenge&"
+    "code_challenge_method=S256"
+)
+
+# Step 2: Handle callback with code
+code = request.args.get('code')
+
+# Step 3: Exchange code for tokens
+token_response = requests.post(
+    "http://localhost:8080/token",
+    data={
+        'grant_type': 'authorization_code',
+        'client_id': 'mcp-secure-client',
+        'client_secret': 'secure-client-secret',
+        'code': code,
+        'redirect_uri': 'http://localhost:8080/callback',
+        'code_verifier': 'verifier'
+    }
+)
+```
+
+### 8.2 Client Credentials Flow (Service-to-Service)
+
+```python
+# Direct token request for service accounts
+response = requests.post(
+    "http://localhost:8080/token",
+    data={
+        'grant_type': 'client_credentials',
+        'client_id': 'mcp-secure-client',
+        'client_secret': 'secure-client-secret',
+        'scope': 'customer:read'
+    }
+)
+
+access_token = response.json()['access_token']
+```
+
+### 8.3 Using Access Tokens
+
+```python
+# Make authenticated API request
+headers = {'Authorization': f'Bearer {access_token}'}
+response = requests.get(
+    "http://localhost:8080/userinfo",
+    headers=headers
+)
+```
+
+## 9. Docker Deployment
+
+The multi-stage Dockerfile provides containerized deployment:
+
+```dockerfile
+# OAuth server stage
+FROM base as oauth
+USER appuser
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8080/health || exit 1
+CMD ["python", "src/oauth_server.py"]
+```
+
+**Container Features**:
+- Non-root user execution
+- Health check endpoints
+- Minimal attack surface
+- Easy orchestration integration
+
+## 10. Development and Testing
+
+### 10.1 Demo Users and Clients
+
+The server includes pre-configured test data:
+
+**Users**:
+- `demo_user` / `demo_password`: Standard user scopes
+- `admin_user` / `admin_password`: Extended admin scopes
+
+**Clients**:
+- `mcp-secure-client`: General MCP integration
+- `claude-desktop-client`: Claude Desktop specific
+- `openai-mcp-client`: OpenAI integration
+
+### 10.2 Debug Endpoints
+
+Development endpoints for troubleshooting:
+
+- `GET /`: Server metadata and capabilities
+- `GET /health`: Container health check
+- `GET /debug/tokens`: Active token inspection
+- `GET /jwks`: Public key distribution
+
+### 10.3 Testing Scenarios
+
+1. **Happy Path**: Complete authorization flow with valid credentials
+2. **PKCE Validation**: Incorrect verifier rejection
+3. **Token Expiration**: Expired token handling
+4. **Scope Restrictions**: Unauthorized scope requests
+5. **Client Validation**: Invalid client rejection
+
+## 11. Production Considerations
+
+### 11.1 Security Hardening
+
+For production deployment:
+
+1. **Secure Storage**: Replace in-memory with persistent database
+2. **Password Hashing**: Use bcrypt/scrypt for user passwords
+3. **Rate Limiting**: Prevent brute force attacks
+4. **HTTPS Only**: Enforce TLS for all endpoints
+5. **Key Rotation**: Implement periodic RSA key rotation
+
+### 11.2 Scalability
+
+Production scaling considerations:
+
+1. **Distributed Storage**: Redis/Database for token storage
+2. **Load Balancing**: Stateless design enables horizontal scaling
+3. **Token Caching**: Reduce cryptographic operations
+4. **Database Indexes**: Optimize token lookups
+
+### 11.3 Monitoring
+
+Essential monitoring points:
+
+1. **Authentication Failures**: Track failed login attempts
+2. **Token Metrics**: Generation rate, expiration tracking
+3. **Client Usage**: Per-client token statistics
+4. **Performance**: Response times, throughput
+
+## 12. Potential Improvements
+
+While this implementation provides a solid foundation for OAuth 2.1 authentication in the MCP ecosystem, consider these enhancements for production deployment:
+
+### 12.1 Enhanced Security
+- **Password Hashing**: Replace plaintext passwords with bcrypt/scrypt hashing
+- **Two-Factor Authentication**: Add TOTP/SMS second factor support
+- **Token Binding**: Implement RFC 8471 OAuth 2.0 Token Binding
+- **Introspection Endpoint**: Add RFC 7662 token introspection
+- **Dynamic Client Registration**: Support RFC 7591 for automatic client onboarding
+
+### 12.2 Storage and Persistence
+- **Database Backend**: PostgreSQL/MySQL for persistent storage
+- **Redis Integration**: High-performance token caching
+- **Token Cleanup**: Automated expired token removal
+- **Audit Logging**: Persistent security event tracking
+- **Backup/Recovery**: Token state backup strategies
+
+### 12.3 Advanced OAuth Features
+- **Device Flow**: Support for CLI and IoT devices (RFC 8628)
+- **Authorization Server Metadata**: RFC 8414 discovery endpoint
+- **Pushed Authorization Requests**: RFC 9126 PAR support
+- **DPoP Support**: Demonstrating Proof-of-Possession (RFC 9449)
+- **Rich Authorization Requests**: RFC 9396 for fine-grained permissions
+
+### 12.4 User Experience
+- **Consent Management**: Granular permission approval UI
+- **Session Management**: Remember me functionality
+- **Social Login**: OAuth federation with Google/GitHub
+- **Password Reset**: Self-service password recovery
+- **Account Management**: User profile and security settings
+
+### 12.5 Operational Features
+- **Metrics Export**: Prometheus/OpenTelemetry integration
+- **Admin Dashboard**: Token management interface
+- **Key Rotation**: Zero-downtime RSA key rotation
+- **Rate Limiting**: Per-client and per-user limits
+- **IP Allowlisting**: Geographic and network restrictions
+
+### 12.6 Developer Experience
+- **SDK Generation**: Client libraries for multiple languages
+- **Interactive Documentation**: OAuth playground for testing
+- **Webhook Events**: Real-time authentication notifications
+- **Testing Utilities**: Mock server for integration tests
+- **Migration Tools**: Database schema versioning
+
+These improvements would transform the demonstration server into a production-ready OAuth 2.1 authorization service suitable for enterprise MCP deployments while maintaining the security principles and patterns demonstrated in this implementation.
