@@ -4,6 +4,20 @@
 
 This project implements a fully-featured OAuth 2.1 authorization server designed specifically for securing Model Context Protocol (MCP) services. The server demonstrates modern OAuth patterns including PKCE (Proof Key for Code Exchange) support, JWT token generation with RSA signatures, and multiple grant types suitable for different client scenarios.
 
+*It is used for DEMO and Development purposes only*. In production, you would use a provider. 
+Major cloud providers and identity platforms that support OAuth 2.1 with PKCE include:
+
+- **AWS Cognito**: Full OAuth 2.1 support with a PKCE requirement for public clients.
+- **Auth0**: Native implementation of OAuth 2.1 with enhanced security features.
+- **Okta**: Complete OAuth 2.1 stack with PKCE enforcement.
+- **Microsoft Azure AD**: OAuth 2.1 compliant, with PKCE support for all client types.
+- **Google Cloud Identity Platform**: OAuth 2.1 implementation that mandates PKCE for mobile apps.
+- **Facebook**: OAuth 2.1 support featuring an enhanced PKCE implementation for both web and mobile apps.
+- **GitHub**: Full compliance with OAuth 2.1, requiring PKCE for public clients.
+- **LinkedIn**: OAuth 2.1 integration with a PKCE requirement for all client types.
+
+The key advantage of OAuth 2.1 with PKCE is its capability to secure both public clients (such as mobile apps and single-page applications) and confidential clients (like server-side applications) using the same robust security model. This uniformity simplifies the implementation process while ensuring strong security standards are maintained. In production, use anything but this example. This is just for development.
+
 ### Core Features
 - **OAuth 2.1 Compliance**: Implements authorization code, client credentials, and refresh token grants
 - **PKCE Support**: Enhanced security for public clients preventing authorization code interception
