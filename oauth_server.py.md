@@ -58,7 +58,7 @@ sequenceDiagram
     AuthServer->>Client: Return user info
 ```
 
-**Plain-English Explanation**: The OAuth server manages a three-party authentication dance. First, a client application redirects users to the authorization server's login page. After users enter their credentials, the server validates them and issues a temporary authorization code. The client then exchanges this code for an access token, which it can use to make authenticated API requests. The server tracks all tokens in memory and validates them on each request.
+**Plain-English Explanation**: The OAuth server orchestrates a three-party authentication dance. First, a client application redirects users to the authorization server's login page. After users enter their credentials, the server validates them and issues a temporary authorization code. The client then exchanges this code for an access token, which it can use to make authenticated API requests. The server tracks all tokens in memory and validates them on each request.
 
 ## 3. Function-by-Function Analysis
 
@@ -76,7 +76,7 @@ clients = {...}
 users = {...}
 ```
 
-**Purpose**: Initialize FastAPI application and define in-memory storage for OAuth data.
+**Purpose**: Initializes FastAPI application and defines in-memory storage for OAuth data.
 **Context**: Module-level initialization executed at import time.
 **Side effects**: Creates global state that persists across requests.
 
@@ -496,8 +496,8 @@ graph TB
 ### Layer Interfaces
 
 1. **API → Business Logic**
-   - HTTP request data transformed into function parameters
-   - Business exceptions mapped to HTTP status codes
+   - HTTP request data transforms into function parameters
+   - Business exceptions map to HTTP status codes
    - Async/await pattern throughout
 
 2. **Business Logic → Storage**
@@ -604,4 +604,4 @@ However, it explicitly acknowledges production limitations:
 
 ## Completion Summary
 
-This analysis has covered every function, endpoint, and architectural component of the OAuth 2.1 authorization server. The implementation provides a functional demonstration of OAuth 2.1 flows including PKCE support, multiple grant types, and JWT token generation. While suitable for development and testing, the code clearly indicates areas requiring enhancement for production use, particularly around secret management, data persistence, and security hardening.
+This analysis covers every function, endpoint, and architectural component of the OAuth 2.1 authorization server. The implementation provides a functional demonstration of OAuth 2.1 flows including PKCE support, multiple grant types, and JWT token generation. While suitable for development and testing, the code clearly indicates areas requiring enhancement for production use, particularly around secret management, data persistence, and security hardening.
