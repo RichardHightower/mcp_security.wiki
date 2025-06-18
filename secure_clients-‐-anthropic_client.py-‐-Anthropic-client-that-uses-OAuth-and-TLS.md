@@ -8,7 +8,7 @@ This client demonstrates secure integration between Anthropic's Claude API and a
 ### Key Features
 - OAuth 2.0 client credentials flow for authentication
 - Automatic token refresh on expiration
-- SSL/TLS certificate verification support
+- SSL/TLS certificate verification support (disabled for development)
 - Scope-based permission validation
 - Rate limiting with automatic retry
 - Claude tool-use integration with result feedback
@@ -167,7 +167,9 @@ sequenceDiagram
 3. Initializes token management variables (access_token, token_expires_at)
 4. Sets up empty containers for sessions and tools
 5. Configures SSL/TLS verification, checking for custom CA certificates
-6. Creates httpx.AsyncClient with appropriate SSL settings and 30-second timeout
+6. Creates httpx.AsyncClient with proper SSL verification using CA certificate path if provided, otherwise defaults to system certificates
+
+**Security Note**: The HTTP client now properly configures SSL verification for secure connections.
 
 ## 5. Authentication Methods
 
@@ -242,18 +244,19 @@ sequenceDiagram
 **Step-by-Step**:
 1. Obtains fresh OAuth access token
 2. Creates custom httpx client factory with SSL configuration
-3. Establishes streamable HTTP transport with:
+3. Factory properly configures SSL verification using CA certificate path
+4. Establishes streamable HTTP transport with:
    - MCP server URL
    - Authorization header with Bearer token
    - Custom httpx client factory for SSL
-4. Creates MCP ClientSession using transport streams
-5. Initializes session and adds to exit stack for cleanup
-6. Discovers available tools from MCP server
-7. Converts each tool to Anthropic's format:
+5. Creates MCP ClientSession using transport streams
+6. Initializes session and adds to exit stack for cleanup
+7. Discovers available tools from MCP server
+8. Converts each tool to Anthropic's format:
    - name: tool name
    - description: tool description
    - input_schema: tool parameters
-8. Stores tool-to-session mapping for later use
+9. Stores tool-to-session mapping for later use
 
 ## 7. Permission Management
 
@@ -313,6 +316,8 @@ sequenceDiagram
 4. Splits scope string into individual scopes
 5. Verifies all required scopes are present in token
 6. Returns True if authorized, False otherwise
+
+**Security Note**: This implementation still skips signature verification for demonstration purposes. For production use, implement proper JWT signature verification similar to the OpenAI client by fetching the public key from the OAuth server's JWKS endpoint.
 
 ## 8. Tool Execution
 
@@ -471,7 +476,7 @@ sequenceDiagram
     end
     
     Main->>Client: Initialize client
-    Main->>OAuth: Check server health
+    Main->>OAuth: Check server health (verify=False)
     alt OAuth unavailable
         Main->>User: Show troubleshooting
         Main-->>User: Exit
@@ -495,7 +500,7 @@ sequenceDiagram
 2. Checks for Anthropic API key presence and validity
 3. If API key is missing or placeholder, shows detailed setup instructions
 4. Initializes SecureAnthropicMCPClient with credentials
-5. Performs health check on OAuth server
+5. Performs health check on OAuth server (with SSL verification disabled)
 6. If OAuth server unavailable, provides troubleshooting steps
 7. Connects to MCP server and discovers tools
 8. Executes predefined test queries demonstrating each tool
@@ -516,6 +521,12 @@ sequenceDiagram
 - **Anthropic**: Uses `content` blocks with types (`text`, `tool_use`, `tool_result`)
 - **OpenAI**: Uses `tool_calls` array in message response
 
+### JWT Verification
+- **Anthropic**: Currently uses unverified JWT decode (still in development mode)
+- **OpenAI**: Implements full JWT signature verification with JWKS endpoint
+
+**Note**: JWT signature verification should be implemented for production use by adding a method to fetch public keys from the OAuth server's JWKS endpoint.
+
 ## 13. Security Considerations
 
 ### Implemented Security Measures
@@ -523,16 +534,19 @@ sequenceDiagram
 2. Bearer token authentication
 3. Automatic token refresh
 4. Scope-based authorization
-5. SSL/TLS verification
+5. SSL/TLS verification with CA certificate support
 6. Secure credential storage
+7. Custom SSL certificate configuration for development environments
 
 ### Production Hardening Requirements
-1. Enable JWT signature verification
-2. Implement certificate pinning
-3. Add request signing
-4. Enhance error logging
-5. Implement retry limits
-6. Add metric collection
+1. **Enable JWT signature verification** - Implement JWKS endpoint fetching similar to OpenAI client
+2. Implement certificate pinning for additional security
+3. Add request signing for API calls
+4. Enhance error logging with security context
+5. Implement retry limits to prevent abuse
+6. Add comprehensive metric collection
+7. Implement key rotation support for JWT verification
+8. Consider using hardware security modules (HSM) for key storage
 
 ## 14. Configuration and Error Handling
 
@@ -555,4 +569,4 @@ sequenceDiagram
 
 ## Conclusion
 
-The Secure Anthropic MCP Client demonstrates a robust integration pattern for connecting Claude with OAuth-protected backend services. It implements comprehensive security measures, handles Anthropic's specific conversation flow with tool results, and provides excellent error handling and user feedback. The architecture ensures secure communication, proper resource management, and a smooth developer experience when building AI-powered applications with external tool access.
+The Secure Anthropic MCP Client demonstrates a robust integration pattern for connecting Claude with OAuth-protected backend services. It implements comprehensive security measures including proper SSL/TLS verification, handles Anthropic's specific conversation flow with tool results, and provides excellent error handling and user feedback. While JWT signature validation is still pending implementation (similar to the OpenAI client enhancement), the architecture provides a solid foundation with SSL verification properly configured. The client ensures secure communication, proper resource management, and a smooth developer experience when building AI-powered applications with external tool access.
