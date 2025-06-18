@@ -52,7 +52,7 @@ sequenceDiagram
     RateLimiter->>RequestCounts: Clean old entries (>60s)
     RateLimiter->>RequestCounts: Count recent requests
     alt Too many requests
-        RateLimiter-->>Client: Return rate limit error
+        RateLimiter-->>RateLimiter: Return rate limit error
     else Requests OK
         alt Tokens specified
             RateLimiter->>TokenCounts: Clean old entries (>1hr)
@@ -64,11 +64,11 @@ sequenceDiagram
             end
         end
         RateLimiter->>RequestCounts: Record request
-        RateLimiter-->>Client: Return None (allowed)
+        RateLimiter-->>RateLimiter: Return None (allowed)
     end
 ```
 
-**Plain-English Explanation**: The RateLimiter acts as a gatekeeper for API requests, tracking both the number of requests and token consumption per user. It maintains sliding windows (1 minute for requests, 1 hour for tokens) and rejects requests that would exceed configured limits. This prevents any single user from overwhelming the system or consuming excessive resources.
+**Explanation**: The RateLimiter acts as a gatekeeper for API requests, tracking both the number of requests and token consumption per user. It maintains sliding windows (1 minute for requests, 1 hour for tokens) and rejects requests that would exceed configured limits. This prevents any single user from overwhelming the system or consuming excessive resources.
 
 ## 3. Function-by-Function Analysis
 
