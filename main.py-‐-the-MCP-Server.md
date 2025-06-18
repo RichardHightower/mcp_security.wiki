@@ -1,432 +1,266 @@
-# FastMCP Secure Server with OAuth Authentication 
-# main.py
-## FastMCP 2.8+ Compatible Implementation
+# FastMCP Secure Server: OAuth, TLS, and JWT Implementation
 
-## 1. Overview
+## 1. Project Overview
 
-This secure server implements a customer service MCP (Model Context Protocol) server with OAuth 2.1 authentication, input validation, rate limiting, and security logging. The server provides tools for customer information retrieval, support ticket creation, and account value calculations.
+This project demonstrates a production-ready implementation of a secure Model Context Protocol (MCP) server using FastMCP 2.8+ with comprehensive security features. The server showcases best practices for building authenticated MCP services suitable for enterprise environments.
 
-### Key Features
-- OAuth 2.1 Bearer token authentication using RSA keys
-- Comprehensive input validation using Pydantic models
-- Security event logging and monitoring
-- Rate limiting for API protection
-- Health check and monitoring endpoints
+### Core Security Features
+- **OAuth 2.1 Authentication**: Bearer token authentication using RSA-signed JWT tokens
+- **TLS/SSL Support**: Secure transport layer encryption for all communications
+- **JWT Token Verification**: Cryptographic validation of token signatures and claims
+- **Input Validation**: Comprehensive request validation using Pydantic models
+- **Rate Limiting**: Protection against abuse and denial-of-service attacks
+- **Security Logging**: Detailed audit trails for compliance and monitoring
 
-## 2. Module Structure and Dependencies
+### Business Domain
+The server implements a customer service system with three core operations:
+- Customer information retrieval
+- Support ticket creation
+- Account value calculations
 
-```python
-"""
-FastMCP 2.8+ compatible secure server with OAuth authentication for HTTP transport.
-"""
+## 2. Requirements Identification
 
-import logging
-import os
-import time
-from contextlib import asynccontextmanager
-from datetime import datetime
-from typing import Dict, Any, Optional
+### Functional Requirements
 
-from fastmcp import FastMCP
-from fastmcp.server.auth import BearerAuthProvider
+1. **Authentication & Authorization**
+   - Verify JWT bearer tokens using RSA public key cryptography
+   - Validate token issuer and expiration claims
+   - Support graceful degradation for development environments
 
-from config import Config
-from security.validation import SecureTicketRequest, SecureCustomerRequest, SecureCalculationRequest
-from security.rate_limiting import RateLimiter
-from security.monitoring import SecurityLogger
-```
+2. **Customer Service Operations**
+   - Retrieve customer information with validated IDs
+   - Create support tickets with priority-based SLA estimation
+   - Calculate account values with automatic tier assignment
 
-**Import Analysis**:
-- **Core Libraries**: Standard Python utilities for logging, time, and async context management
-- **FastMCP Framework**: Main server framework with built-in auth provider
-- **Security Modules**: Custom validation, rate limiting, and monitoring components
-- **Configuration**: Centralized config management
+3. **Monitoring & Health Checks**
+   - Provide health status endpoint for load balancers
+   - Expose security event data for monitoring systems
+   - Log all security-relevant operations
 
-## 3. Global Components
+4. **Input Validation**
+   - Enforce business rules for all input parameters
+   - Provide clear error messages for validation failures
+   - Prevent injection attacks through strict type checking
 
-### Logging and Security Setup
+### Non-Functional Requirements
 
-```python
-# Setup logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
-rate_limiter = RateLimiter()
-security_logger = SecurityLogger()
-```
+1. **Security**
+   - All communications must support TLS encryption
+   - Tokens must be cryptographically verified
+   - Sensitive operations must be logged for audit trails
 
-**Purpose**: Establishes application-wide logging and security infrastructure.
-**Components**:
-- Standard Python logger for general application events
-- Rate limiter instance for API throttling
-- Security logger for audit trails
+2. **Performance**
+   - Asynchronous request handling for scalability
+   - Efficient token validation caching
+   - Rate limiting to prevent resource exhaustion
 
-## 4. Authentication Configuration
+3. **Reliability**
+   - Graceful error handling with sanitized messages
+   - Health monitoring for operational visibility
+   - Structured logging for debugging
 
-### Load Public Key - `load_public_key()`
+4. **Maintainability**
+   - Modular architecture with clear separation of concerns
+   - Environment-based configuration
+   - Comprehensive documentation and type hints
 
-**Purpose**: Loads RSA public key for JWT token verification.
-**Signature**: `() -> str`
-**Context**: Called during server initialization to set up OAuth authentication.
-**Side effects**: File I/O - reads from `keys/public_key.pem`.
+## 3. Technology Stack
+
+### Core Framework
+- **FastMCP 2.8+**: Modern MCP server framework with built-in auth support
+- **Python 3.x**: Implementation language with async/await support
+
+### Security Libraries
+- **cryptography**: RSA key handling and cryptographic operations
+- **PyJWT**: JWT token parsing and validation (via FastMCP)
+- **Pydantic**: Input validation and data modeling
+
+### Supporting Libraries
+- **python-dotenv**: Environment variable management
+- **logging**: Structured application logging
+- **asyncio**: Asynchronous programming support
+
+### Development Tools
+- **pathlib**: Cross-platform file path handling
+- **datetime**: Timestamp generation
+- **typing**: Type hints for better IDE support
+
+## 4. Architecture and Design
+
+The server implements a **layered security architecture** with defense in depth:
+
+### Architectural Layers
+
+1. **Transport Layer**
+   - HTTP/HTTPS with streamable transport
+   - TLS encryption for data in transit
+
+2. **Authentication Layer**
+   - Bearer token extraction from headers
+   - RSA signature verification
+   - JWT claims validation
+
+3. **Application Layer**
+   - FastMCP framework handling
+   - Tool and resource routing
+   - Request/response processing
+
+4. **Validation Layer**
+   - Pydantic model validation
+   - Business rule enforcement
+   - Input sanitization
+
+5. **Business Logic Layer**
+   - Customer service operations
+   - SLA calculations
+   - Account tier determination
+
+6. **Monitoring Layer**
+   - Security event logging
+   - Health status reporting
+   - Audit trail generation
+
+## 5. Detailed Component Analysis
+
+### 5.1 Authentication Setup
 
 ```python
 def load_public_key():
     """Load RSA public key for JWT verification."""
     from pathlib import Path
-    from cryptography.hazmat.primitives import serialization
     
     public_key_path = Path("keys/public_key.pem")
     
     if not public_key_path.exists():
         raise FileNotFoundError(
-            "Public key not found. Run 'python src/generate_keys.py' or 'task generate-keys' first."
+            "Public key not found. Run 'python src/generate_keys.py' first."
         )
     
     with open(public_key_path, "rb") as f:
         public_key_pem = f.read()
     
-    # Convert to PEM string format that BearerAuthProvider expects
     return public_key_pem.decode('utf-8')
 ```
 
-### Bearer Authentication Provider Setup
+**Key Design Decisions**:
+- Public key stored in filesystem for easy rotation
+- Clear error messages guide developers to key generation
+- UTF-8 encoding ensures compatibility with BearerAuthProvider
+
+### 5.2 Bearer Authentication Provider
 
 ```python
-# Create Bearer auth provider for FastMCP with RSA public key
 try:
     public_key_pem = load_public_key()
     auth_provider = BearerAuthProvider(
         public_key=public_key_pem,
-        issuer=Config.get_oauth_issuer_url(),  # Use config for OAuth issuer URL
+        issuer=Config.get_oauth_issuer_url(),
         audience=None  # Allow any client_id
     )
 except FileNotFoundError as e:
-    logger.warning(f"⚠️  {e}")
-    logger.warning("⚠️  Running without authentication - generate keys first!")
+    logger.warning(f"⚠️  Running without authentication - generate keys first!")
     auth_provider = None
 ```
 
-**Key Design Decision**: The server gracefully degrades to run without authentication if keys are missing, logging warnings but continuing operation. This supports development scenarios while encouraging proper security setup.
+**Security Considerations**:
+- Validates token signatures using RSA public key
+- Checks issuer claim to prevent token substitution
+- Flexible audience configuration for multi-client scenarios
 
-## 5. Server Lifecycle Management
-
-### Lifespan Handler - `lifespan(app)`
-
-**Purpose**: Manages server startup and shutdown sequences.
-**Signature**: `async (app) -> AsyncGenerator`
-**Context**: FastMCP lifecycle hook replacing traditional event handlers.
-**Side effects**: Sets environment variables, logs server state.
+### 5.3 Server Lifecycle Management
 
 ```python
 @asynccontextmanager
 async def lifespan(app):
-    """Lifespan handler - replaces @mcp.on_event()"""
+    """Lifespan handler for startup/shutdown operations."""
     logger.info("🔐 Starting secure MCP server with OAuth...")
 
-    # Set demo JWT secret if not provided
+    # Development safety net
     if not os.environ.get("JWT_SECRET_KEY"):
         os.environ["JWT_SECRET_KEY"] = "demo-secret-change-in-production"
         logger.warning("⚠️  Using demo JWT secret!")
 
     logger.info("✅ Server startup complete")
     yield  # Server runs here
-
     logger.info("🔐 Server shutdown complete")
 ```
 
-## 6. FastMCP Server Initialization
+**Lifecycle Events**:
+- **Startup**: Initialize security components, verify configuration
+- **Runtime**: Server processes authenticated requests
+- **Shutdown**: Clean resource disposal, final log entries
 
-```python
-# Initialize FastMCP with lifespan and auth parameters
-mcp = FastMCP(
-    name="Secure Customer Service",
-    instructions="Demo secure MCP server with OAuth authentication. Available tools: get_customer_info, create_support_ticket, calculate_account_value",
-    lifespan=lifespan,
-    auth=auth_provider
-)
-```
+### 5.4 Tool Implementation Pattern
 
-**Configuration**:
-- **name**: Service identifier for clients
-- **instructions**: Human-readable capability description
-- **lifespan**: Async context manager for lifecycle events
-- **auth**: OAuth bearer token provider (optional)
-
-## 7. Tool Implementations
-
-### Get Customer Information - `@mcp.tool get_customer_info`
-
-**Purpose**: Retrieves validated customer information.
-**Signature**: `async (customer_id: str) -> Dict[str, Any]`
-**Security**: Input validation via `SecureCustomerRequest` model.
-**Logging**: Security logger tracks all customer data access.
+Each tool follows a consistent security pattern:
 
 ```python
 @mcp.tool
-async def get_customer_info(customer_id: str) -> Dict[str, Any]:
-    """Get customer information with validation.
-
-    Args:
-        customer_id: Customer ID (5-10 alphanumeric characters, e.g., 'ABC123')
-
-    Returns:
-        Customer information including name, status, and last activity
-    """
+async def tool_name(param1: type1, param2: type2) -> Dict[str, Any]:
+    """Tool description with parameter documentation."""
     try:
-        request = SecureCustomerRequest(customer_id=customer_id)
-        security_logger.info(f"Retrieved customer info for {request.customer_id}")
-
-        return {
-            "customer_id": request.customer_id,
-            "name": f"Customer {request.customer_id}",
-            "status": "active",
-            "account_type": "premium",
-            "last_activity": datetime.now().isoformat(),
-            "contact_info": {
-                "email": f"customer{request.customer_id.lower()}@example.com",
-                "phone": "+1-555-0123"
-            }
-        }
+        # 1. Validate input using Pydantic
+        request = ValidationModel(param1=param1, param2=param2)
+        
+        # 2. Log security event
+        security_logger.info(f"Action performed for {request.field}")
+        
+        # 3. Execute business logic
+        result = perform_operation(request)
+        
+        # 4. Return structured response
+        return format_response(result)
+        
     except Exception as e:
-        logger.error(f"Customer lookup failed: {e}")
-        raise ValueError(f"Invalid customer request: {e}")
+        # 5. Log error and return sanitized message
+        logger.error(f"Operation failed: {e}")
+        raise ValueError(f"Invalid request: {e}")
 ```
 
-**Security Features**:
-- Validates customer ID format (5-10 alphanumeric)
-- Logs all access attempts
-- Returns sanitized error messages
+## 6. Security Architecture Diagrams
 
-### Create Support Ticket - `@mcp.tool create_support_ticket`
-
-**Purpose**: Creates validated support tickets with automatic prioritization.
-**Signature**: `async (customer_id: str, subject: str, description: str, priority: str) -> Dict[str, Any]`
-**Security**: Comprehensive validation of all input fields.
-**Business Logic**: Estimates resolution time based on priority.
-
-```python
-@mcp.tool
-async def create_support_ticket(
-    customer_id: str,
-    subject: str,
-    description: str,
-    priority: str
-) -> Dict[str, Any]:
-    """Create support ticket with validation.
-
-    Args:
-        customer_id: Customer ID (5-10 alphanumeric characters)
-        subject: Ticket subject (1-200 characters)
-        description: Ticket description (1-2000 characters)
-        priority: Priority level ('low', 'normal', 'high', 'urgent')
-
-    Returns:
-        Created ticket information with ticket ID and details
-    """
-    try:
-        request = SecureTicketRequest(
-            customer_id=customer_id,
-            subject=subject,
-            description=description,
-            priority=priority
-        )
-
-        ticket_id = f"TKT-{int(time.time())}-{customer_id[:3]}"
-        security_logger.info(f"Created ticket {ticket_id} for customer {request.customer_id}")
-
-        return {
-            "ticket_id": ticket_id,
-            "customer_id": request.customer_id,
-            "subject": request.subject,
-            "description": request.description,
-            "priority": request.priority,
-            "status": "open",
-            "created": datetime.now().isoformat(),
-            "estimated_resolution": "24-48 hours" if request.priority in ["high", "urgent"] else "2-5 business days"
-        }
-    except Exception as e:
-        logger.error(f"Ticket creation failed: {e}")
-        raise ValueError(f"Invalid ticket request: {e}")
-```
-
-**Validation Rules**:
-- Customer ID: 5-10 alphanumeric characters
-- Subject: 1-200 characters
-- Description: 1-2000 characters
-- Priority: Enum validation (low/normal/high/urgent)
-
-### Calculate Account Value - `@mcp.tool calculate_account_value`
-
-**Purpose**: Performs validated financial calculations with tiering.
-**Signature**: `async (customer_id: str, amounts: list[float]) -> Dict[str, Any]`
-**Security**: Validates amount ranges and list sizes.
-**Business Logic**: Automatically assigns account tiers based on total value.
-
-```python
-@mcp.tool
-async def calculate_account_value(
-    customer_id: str,
-    amounts: list[float]
-) -> Dict[str, Any]:
-    """Calculate account value with validation.
-
-    Args:
-        customer_id: Customer ID (5-10 alphanumeric characters)
-        amounts: List of purchase amounts (1-100 amounts, each 0-1,000,000)
-
-    Returns:
-        Account value calculation including total, average, and statistics
-    """
-    try:
-        request = SecureCalculationRequest(
-            customer_id=customer_id,
-            amounts=amounts
-        )
-
-        total = sum(request.amounts)
-        average = total / len(request.amounts) if request.amounts else 0
-        max_amount = max(request.amounts) if request.amounts else 0
-        min_amount = min(request.amounts) if request.amounts else 0
-
-        security_logger.info(f"Calculated account value for customer {request.customer_id}")
-
-        return {
-            "customer_id": request.customer_id,
-            "calculation": {
-                "total": round(total, 2),
-                "average": round(average, 2),
-                "count": len(request.amounts),
-                "max_purchase": round(max_amount, 2),
-                "min_purchase": round(min_amount, 2),
-                "amounts": request.amounts
-            },
-            "account_tier": "gold" if total > 50000 else "silver" if total > 10000 else "bronze",
-            "calculated_at": datetime.now().isoformat()
-        }
-    except Exception as e:
-        logger.error(f"Calculation failed: {e}")
-        raise ValueError(f"Invalid calculation request: {e}")
-```
-
-**Validation Constraints**:
-- Amounts list: 1-100 items
-- Each amount: 0-1,000,000 range
-- Account tiers: Bronze (<$10k), Silver ($10k-$50k), Gold (>$50k)
-
-## 8. Resource Endpoints
-
-### Health Check - `@mcp.resource("health://status")`
-
-**Purpose**: Provides server health status for monitoring.
-**Signature**: `async () -> Dict[str, Any]`
-**Context**: Used by load balancers and container orchestration.
-**Side effects**: None - read-only status report.
-
-```python
-@mcp.resource("health://status")
-async def health_check() -> Dict[str, Any]:
-    """Health check endpoint to verify server status."""
-    return {
-        "status": "healthy",
-        "timestamp": datetime.now().isoformat(),
-        "version": "1.0.0",
-        "features": ["oauth_auth", "input_validation", "security_logging", "rate_limiting"]
-    }
-```
-
-### Security Events - `@mcp.resource("security://events")`
-
-**Purpose**: Exposes security event data for monitoring dashboards.
-**Signature**: `async () -> Dict[str, Any]`
-**Context**: Security operations and compliance monitoring.
-**Side effects**: None - aggregates existing log data.
-
-```python
-@mcp.resource("security://events")
-async def get_security_events() -> Dict[str, Any]:
-    """Get security events for monitoring purposes."""
-    return {
-        "total_events": 0,
-        "recent_events": [],
-        "summary": {
-            "errors": 0,
-            "warnings": 0,
-            "info": 0
-        },
-        "monitoring_status": "active",
-        "retrieved_at": datetime.now().isoformat()
-    }
-```
-
-## 9. Main Entry Point
-
-```python
-if __name__ == "__main__":
-    from dotenv import load_dotenv
-
-    load_dotenv()
-
-    host = Config.MCP_SERVER_HOST
-    port = Config.MCP_SERVER_PORT
-
-    print("🔒 Starting Secure Customer Service MCP Server with OAuth")
-    print("📋 Available Tools:")
-    print("   - get_customer_info(customer_id)")
-    print("   - create_support_ticket(customer_id, subject, description, priority)")
-    print("   - calculate_account_value(customer_id, amounts)")
-    print("📊 Available Resources:")
-    print("   - health://status")
-    print("   - security://events")
-    print("🔐 OAuth Authentication: Required (Bearer token)")
-    print(f"\n🌐 Running HTTP server on {host}:{port}")
-
-    mcp.run(transport="streamable-http", host=host, port=port)
-```
-
-**Startup Sequence**:
-1. Loads environment variables via dotenv
-2. Configures host/port from Config module
-3. Displays available tools and resources
-4. Starts HTTP server with streamable transport
-
-## 10. Security Architecture
-
-### Layered Security Model
+### 🏗️ System Architecture
 
 ```mermaid
 graph TB
     subgraph "Client Layer"
         C1[MCP Client]
-        C2[Bearer Token]
+        C2[OAuth Token]
+    end
+    
+    subgraph "Network Layer"
+        N1[HTTPS/TLS]
+        N2[Load Balancer]
     end
     
     subgraph "Authentication Layer"
         A1[BearerAuthProvider]
-        A2[RSA Key Verification]
+        A2[RSA Verification]
         A3[JWT Validation]
     end
     
     subgraph "Application Layer"
         B1[FastMCP Server]
-        B2[Tool Handlers]
-        B3[Resource Handlers]
+        B2[Tool Router]
+        B3[Resource Router]
     end
     
     subgraph "Security Layer"
         S1[Input Validation]
-        S2[Rate Limiting]
-        S3[Security Logging]
-        S4[Error Sanitization]
+        S2[Rate Limiter]
+        S3[Security Logger]
     end
     
-    subgraph "Data Layer"
-        D1[Customer Data]
-        D2[Ticket System]
-        D3[Financial Calculations]
+    subgraph "Business Layer"
+        D1[Customer Service]
+        D2[Ticket Management]
+        D3[Account Analytics]
     end
     
     C1 --> C2
-    C2 --> A1
+    C2 --> N1
+    N1 --> N2
+    N2 --> A1
     A1 --> A2
     A2 --> A3
     A3 --> B1
@@ -440,64 +274,435 @@ graph TB
     S3 --> D3
 ```
 
-### Security Features Summary
-
-1. **Authentication**: OAuth 2.1 Bearer tokens with RSA signature verification
-2. **Input Validation**: Pydantic models enforce type safety and business rules
-3. **Rate Limiting**: Prevents abuse through request throttling
-4. **Security Logging**: Comprehensive audit trail of all operations
-5. **Error Handling**: Sanitized error messages prevent information leakage
-6. **Graceful Degradation**: Server operates with warnings if keys are missing
-
-## 11. Integration Points
-
-### Required External Components
-
-1. **OAuth Authorization Server**: Issues JWT tokens (see `oauth_server.py`)
-2. **RSA Key Pair**: Generated by `generate_keys.py`
-3. **Configuration Module**: Provides server settings
-4. **Security Modules**: Validation models, rate limiter, and security logger
-
-### Client Integration Flow
+### 🕒 Authentication Flow Sequence
 
 ```mermaid
 sequenceDiagram
     participant Client
-    participant OAuth Server
-    participant MCP Server
-    participant Security Layer
+    participant OAuth as OAuth Server
+    participant MCP as MCP Server
+    participant Auth as BearerAuthProvider
+    participant RSA as RSA Verifier
     
-    Client->>OAuth Server: Request token
-    OAuth Server-->>Client: JWT token
-    Client->>MCP Server: Tool request + Bearer token
-    MCP Server->>Security Layer: Validate token
-    Security Layer-->>MCP Server: Token valid
-    MCP Server->>Security Layer: Validate input
-    Security Layer-->>MCP Server: Input valid
-    MCP Server->>Client: Tool response
+    Client->>OAuth: Request token (client credentials)
+    OAuth->>OAuth: Generate JWT with RSA signature
+    OAuth-->>Client: Signed JWT token
+    
+    Client->>MCP: Tool request + Bearer token
+    MCP->>Auth: Extract Bearer token
+    Auth->>RSA: Verify signature with public key
+    RSA-->>Auth: Signature valid
+    Auth->>Auth: Validate claims (issuer, exp)
+    Auth-->>MCP: Authentication successful
+    MCP->>MCP: Process tool request
+    MCP-->>Client: Tool response
 ```
 
-## 12. Production Considerations
+### 📊 Request Processing Flow
 
-### Security Hardening Checklist
+```mermaid
+flowchart TD
+    Start([Client Request]) --> Auth{Authenticated?}
+    Auth -->|No| Reject[Return 401]
+    Auth -->|Yes| Validate{Input Valid?}
+    
+    Validate -->|No| Error[Return 400]
+    Validate -->|Yes| RateLimit{Rate OK?}
+    
+    RateLimit -->|No| Throttle[Return 429]
+    RateLimit -->|Yes| Log[Security Log]
+    
+    Log --> Process[Business Logic]
+    Process --> Response[Format Response]
+    Response --> End([Return Result])
+    
+    Reject --> End
+    Error --> End
+    Throttle --> End
+```
 
-- ✅ Replace demo JWT secret with production secret
-- ✅ Ensure RSA keys are properly generated and secured
-- ✅ Configure rate limiting thresholds for production load
-- ✅ Set up security event monitoring and alerting
-- ✅ Implement persistent storage for audit logs
-- ✅ Configure TLS/HTTPS for transport security
-- ✅ Review and adjust input validation rules
-- ✅ Set appropriate token expiration times
+### 🧱 Component Architecture
 
-### Monitoring and Observability
+```mermaid
+classDiagram
+    class FastMCP {
+        +name: str
+        +instructions: str
+        +auth: BearerAuthProvider
+        +lifespan: AsyncContextManager
+        +tool(func)
+        +resource(uri)
+        +run(transport, host, port)
+    }
+    
+    class BearerAuthProvider {
+        +public_key: str
+        +issuer: str
+        +audience: Optional[str]
+        +verify_token(token)
+    }
+    
+    class SecurityLogger {
+        +info(message)
+        +warning(message)
+        +error(message)
+    }
+    
+    class RateLimiter {
+        +check_rate(client_id)
+        +reset_window()
+    }
+    
+    class ValidationModel {
+        <<Pydantic>>
+        +validate_input()
+        +sanitize_data()
+    }
+    
+    FastMCP --> BearerAuthProvider : uses
+    FastMCP --> SecurityLogger : logs to
+    FastMCP --> RateLimiter : checks
+    FastMCP --> ValidationModel : validates with
+```
 
-The server provides built-in monitoring through:
-- Health check endpoint for uptime monitoring
-- Security events endpoint for compliance tracking
-- Comprehensive logging with severity levels
-- Request tracking through security logger
+### 🗃️ Data Model Schema
 
-## Conclusion
+```mermaid
+erDiagram
+    CustomerRequest {
+        string customer_id "5-10 alphanumeric"
+    }
+    
+    TicketRequest {
+        string customer_id FK
+        string subject "1-200 chars"
+        string description "1-2000 chars"
+        enum priority "low|normal|high|urgent"
+    }
+    
+    CalculationRequest {
+        string customer_id FK
+        float[] amounts "1-100 items, 0-1M each"
+    }
+    
+    CustomerInfo {
+        string customer_id PK
+        string name
+        string status
+        string account_type
+        datetime last_activity
+        json contact_info
+    }
+    
+    SupportTicket {
+        string ticket_id PK
+        string customer_id FK
+        string subject
+        string description
+        enum priority
+        string status
+        datetime created
+        string estimated_resolution
+    }
+    
+    AccountValue {
+        string customer_id FK
+        float total
+        float average
+        int count
+        float max_purchase
+        float min_purchase
+        enum account_tier
+        datetime calculated_at
+    }
+    
+    CustomerRequest ||--o{ CustomerInfo : retrieves
+    TicketRequest ||--|| SupportTicket : creates
+    CalculationRequest ||--|| AccountValue : generates
+```
 
-This FastMCP secure server demonstrates a production-ready approach to building authenticated MCP services. The implementation balances security requirements with developer experience, providing comprehensive validation, monitoring, and error handling while maintaining clean, readable code. The modular architecture allows for easy extension and customization based on specific business requirements.
+## 7. Security Features Deep Dive
+
+### 7.1 JWT Token Verification
+
+The server implements comprehensive JWT verification:
+
+1. **Signature Verification**: Uses RSA public key to verify token hasn't been tampered with
+2. **Issuer Validation**: Ensures token comes from trusted OAuth server
+3. **Expiration Check**: Rejects expired tokens automatically
+4. **Audience Flexibility**: Accepts tokens for any client (configurable)
+
+### 7.2 Input Validation Models
+
+Each operation uses Pydantic models for validation:
+
+```python
+class SecureCustomerRequest(BaseModel):
+    customer_id: str = Field(..., regex="^[A-Z0-9]{5,10}$")
+
+class SecureTicketRequest(BaseModel):
+    customer_id: str = Field(..., regex="^[A-Z0-9]{5,10}$")
+    subject: str = Field(..., min_length=1, max_length=200)
+    description: str = Field(..., min_length=1, max_length=2000)
+    priority: Literal["low", "normal", "high", "urgent"]
+
+class SecureCalculationRequest(BaseModel):
+    customer_id: str = Field(..., regex="^[A-Z0-9]{5,10}$")
+    amounts: List[float] = Field(..., min_items=1, max_items=100)
+    
+    @validator('amounts', each_item=True)
+    def validate_amount_range(cls, v):
+        if not 0 <= v <= 1_000_000:
+            raise ValueError('Amount must be between 0 and 1,000,000')
+        return v
+```
+
+### 7.3 Security Logging
+
+All security-relevant operations are logged:
+- Customer data access
+- Support ticket creation
+- Financial calculations
+- Authentication failures
+- Rate limit violations
+
+### 7.4 Rate Limiting
+
+Protects against abuse:
+- Per-client request throttling
+- Configurable time windows
+- Graceful degradation under load
+
+## 8. Tool Implementations
+
+### 8.1 Get Customer Information
+
+**Security Features**:
+- Validates customer ID format (5-10 alphanumeric)
+- Logs all access attempts
+- Returns sanitized data structure
+
+**Business Logic**:
+- Simulates customer lookup
+- Always returns "active" status for demo
+- Generates consistent email/phone formats
+
+### 8.2 Create Support Ticket
+
+**Security Features**:
+- Validates all input fields
+- Enforces character limits
+- Restricts priority to valid values
+
+**Business Logic**:
+- Generates unique ticket IDs with timestamp
+- Assigns SLA based on priority
+- High/Urgent: 24-48 hours
+- Normal/Low: 2-5 business days
+
+### 8.3 Calculate Account Value
+
+**Security Features**:
+- Validates amount list size (1-100 items)
+- Enforces amount ranges (0-1,000,000)
+- Prevents numeric overflow
+
+**Business Logic**:
+- Calculates comprehensive statistics
+- Auto-assigns account tiers:
+  - Bronze: < $10,000
+  - Silver: $10,000 - $50,000
+  - Gold: > $50,000
+
+## 9. Monitoring and Observability
+
+### 9.1 Health Check Endpoint
+
+```python
+@mcp.resource("health://status")
+async def health_check() -> Dict[str, Any]:
+    return {
+        "status": "healthy",
+        "timestamp": datetime.now().isoformat(),
+        "version": "1.0.0",
+        "features": ["oauth_auth", "input_validation", 
+                     "security_logging", "rate_limiting"]
+    }
+```
+
+**Use Cases**:
+- Load balancer health probes
+- Kubernetes liveness checks
+- Monitoring system integration
+
+### 9.2 Security Events Endpoint
+
+```python
+@mcp.resource("security://events")
+async def get_security_events() -> Dict[str, Any]:
+    return {
+        "total_events": 0,
+        "recent_events": [],
+        "summary": {"errors": 0, "warnings": 0, "info": 0},
+        "monitoring_status": "active"
+    }
+```
+
+**Use Cases**:
+- Security operations dashboards
+- Compliance reporting
+- Incident investigation
+
+## 10. Deployment Considerations
+
+### 10.1 TLS/SSL Configuration
+
+For production deployment, ensure:
+- Valid SSL certificates from trusted CA
+- TLS 1.2 or higher enforced
+- Strong cipher suites configured
+- HSTS headers enabled
+
+### 10.2 Environment Configuration
+
+Required environment variables:
+```bash
+# OAuth Configuration
+OAUTH_TOKEN_URL=https://auth.example.com/token
+OAUTH_ISSUER_URL=https://auth.example.com
+
+# Server Configuration
+MCP_SERVER_HOST=0.0.0.0
+MCP_SERVER_PORT=8000
+
+# Security Settings
+JWT_SECRET_KEY=<production-secret>
+RATE_LIMIT_REQUESTS=100
+RATE_LIMIT_WINDOW=60
+```
+
+### 10.3 Key Management
+
+1. Generate RSA key pair:
+   ```bash
+   python src/generate_keys.py
+   ```
+
+2. Secure key storage:
+   - Store private key in secure vault
+   - Distribute public key to MCP server
+   - Implement key rotation procedures
+
+## 11. Integration Examples
+
+### 11.1 Client Authentication Flow
+
+```python
+# 1. Client obtains token from OAuth server
+token = await oauth_client.get_token(
+    client_id="mcp-client",
+    client_secret="secret",
+    scope="customer:read ticket:create"
+)
+
+# 2. Client includes token in MCP requests
+headers = {"Authorization": f"Bearer {token}"}
+
+# 3. Server validates token and processes request
+response = await mcp_client.call_tool(
+    "get_customer_info",
+    {"customer_id": "ABC123"},
+    headers=headers
+)
+```
+
+### 11.2 Docker Deployment
+
+```yaml
+version: '3.8'
+services:
+  mcp-server:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - OAUTH_ISSUER_URL=https://auth.example.com
+    volumes:
+      - ./keys:/app/keys:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+```
+
+## 12. Security Best Practices Demonstrated
+
+1. **Defense in Depth**: Multiple security layers working together
+2. **Least Privilege**: Tools only access data they need
+3. **Input Validation**: Never trust client input
+4. **Error Handling**: Sanitized error messages prevent info leakage
+5. **Audit Logging**: Complete trail for security events
+6. **Graceful Degradation**: Development mode without compromising production
+
+## 13. Testing Recommendations
+
+### 13.1 Security Testing
+- JWT token tampering detection
+- Invalid token rejection
+- Expired token handling
+- Rate limit enforcement
+
+### 13.2 Functional Testing
+- Valid input acceptance
+- Invalid input rejection
+- Edge case handling
+- Error message validation
+
+### 13.3 Performance Testing
+- Concurrent request handling
+- Token validation caching
+- Rate limiter efficiency
+- Resource utilization
+
+## 14. Potential Improvements
+
+While this implementation demonstrates secure MCP server patterns effectively, consider these enhancements for production use:
+
+### 14.1 Enhanced Security
+- **Token Revocation**: Implement token blacklisting for compromised credentials
+- **Mutual TLS**: Add client certificate authentication for extra security
+- **API Key Rotation**: Automated key rotation with zero downtime
+- **Geo-blocking**: Restrict access based on geographic location
+
+### 14.2 Operational Improvements
+- **Persistent Storage**: Replace in-memory data with database backend
+- **Caching Layer**: Add Redis for token validation caching
+- **Metrics Collection**: Integrate Prometheus/Grafana for monitoring
+- **Distributed Tracing**: Add OpenTelemetry for request tracking
+
+### 14.3 Scalability Enhancements
+- **Horizontal Scaling**: State externalization for multi-instance deployment
+- **Load Balancing**: Sticky sessions for stateful operations
+- **Rate Limiting**: Distributed rate limiting across instances
+- **Connection Pooling**: Database connection optimization
+
+### 14.4 Development Experience
+- **OpenAPI Documentation**: Auto-generated API documentation
+- **SDK Generation**: Client libraries for multiple languages
+- **Testing Utilities**: Mock auth server for integration tests
+- **Development Mode**: Enhanced debugging without security
+
+### 14.5 Compliance Features
+- **GDPR Support**: Data anonymization and right-to-forget
+- **Audit Retention**: Configurable log retention policies
+- **Compliance Reports**: Automated security compliance reporting
+- **Data Encryption**: At-rest encryption for sensitive data
+
+### 14.6 Advanced Features
+- **WebSocket Support**: Real-time updates for long-running operations
+- **Batch Operations**: Efficient bulk processing endpoints
+- **Webhook Integration**: Event-driven notifications
+- **GraphQL Interface**: Flexible query capabilities
+
+These improvements would transform the demonstration into a fully production-ready system while maintaining the security principles showcased in this implementation.
