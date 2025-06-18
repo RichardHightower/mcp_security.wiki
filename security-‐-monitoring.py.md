@@ -18,7 +18,7 @@ SecurityLogger instantiation
       ├─> Initialize Python logger
       └─> Initialize empty events list
       
-Client code calls logging methods:
+MCP Server code calls logging methods:
   ├─> info/warning/error() → Python logger
   ├─> log_security_event() → Store event + log
   ├─> log_failed_auth() → Delegate to log_security_event()
@@ -34,22 +34,22 @@ sequenceDiagram
     participant PythonLogger as logging.Logger
     participant EventStore as events[]
     
-    Client->>SecurityLogger: __init__("security")
+    MCPServer->>SecurityLogger: __init__("security")
     SecurityLogger->>PythonLogger: logging.getLogger("security")
     SecurityLogger->>EventStore: Initialize []
     
-    Client->>SecurityLogger: info(message)
+    MCPServer->>SecurityLogger: info(message)
     SecurityLogger->>PythonLogger: info(message)
     
-    Client->>SecurityLogger: log_security_event(type, details)
+    MCPServer->>SecurityLogger: log_security_event(type, details)
     SecurityLogger->>SecurityLogger: Create event dict
     SecurityLogger->>EventStore: append(event)
     SecurityLogger->>PythonLogger: info(formatted message)
     
-    Client->>SecurityLogger: log_failed_auth(user_id, reason, ip)
+    MCPServer->>SecurityLogger: log_failed_auth(user_id, reason, ip)
     SecurityLogger->>SecurityLogger: log_security_event("authentication_failed", details)
     
-    Client->>SecurityLogger: get_security_summary()
+    MCPServer->>SecurityLogger: get_security_summary()
     SecurityLogger->>EventStore: Iterate and count
     SecurityLogger-->>Client: Return summary dict
 ```
