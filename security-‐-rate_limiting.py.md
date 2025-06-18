@@ -52,19 +52,19 @@ sequenceDiagram
     RateLimiter->>RequestCounts: Clean old entries (>60s)
     RateLimiter->>RequestCounts: Count recent requests
     alt Too many requests
-        RateLimiter-->>RateLimiter: Return rate limit error
+        RateLimiter-->>MCPServer: Return rate limit error
     else Requests OK
         alt Tokens specified
             RateLimiter->>TokenCounts: Clean old entries (>1hr)
             RateLimiter->>TokenCounts: Sum recent tokens
             alt Token limit exceeded
-                RateLimiter-->>RateLimiter: Return token limit error
+                RateLimiter-->>MCPServer: Return token limit error
             else Tokens OK
                 RateLimiter->>TokenCounts: Record token usage
             end
         end
         RateLimiter->>RequestCounts: Record request
-        RateLimiter-->>RateLimiter: Return None (allowed)
+        RateLimiter-->>MCPServer: Return None (allowed)
     end
 ```
 
