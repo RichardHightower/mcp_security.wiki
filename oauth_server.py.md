@@ -1,3 +1,5 @@
+Improved Text
+
 # OAuth 2.1 Authorization Server - Complete Architectural Analysis
 # src/oauth_server.py
 
@@ -7,10 +9,10 @@
 
 The application has one primary entry point:
 
-1. **`main()` function** (lines 614-636) - Starts the FastAPI/Uvicorn server
-   - Initializes the OAuth 2.1 authorization server
-   - Binds to host/port from configuration
-   - Prints server information to console
+1. **`main()` function** (lines 614-636) - This function starts the FastAPI/Uvicorn server.
+    - It initializes the OAuth 2.1 authorization server.
+    - It binds to the host/port specified in the configuration.
+    - It prints server information to the console.
 
 ### High-Level Control Flow
 
@@ -19,11 +21,11 @@ main()
   └─> uvicorn.run()
       └─> FastAPI application starts
           └─> Registers HTTP endpoints
-              ├─> Authorization endpoints (/authorize)
-              ├─> Token endpoints (/token)
-              ├─> User info endpoint (/userinfo)
-              ├─> Revocation endpoint (/revoke)
-              └─> Utility endpoints (/, /health, /debug/tokens)
+                ├─> Authorization endpoints (/authorize)
+                ├─> Token endpoints (/token)
+                ├─> User info endpoint (/userinfo)
+                ├─> Revocation endpoint (/revoke)
+                └─> Utility endpoints (/, /health, /debug/tokens)
 ```
 
 ## 2. Global Sequence Diagram
@@ -58,7 +60,7 @@ sequenceDiagram
     AuthServer->>Client: Return user info
 ```
 
-**Plain-English Explanation**: The OAuth server orchestrates a three-party authentication dance. First, a client application redirects users to the authorization server's login page. After users enter their credentials, the server validates them and issues a temporary authorization code. The client then exchanges this code for an access token, which it can use to make authenticated API requests. The server tracks all tokens in memory and validates them on each request.
+**Plain-English Explanation**: The OAuth server facilitates a three-party authentication process. Initially, a client application directs users to the authorization server's login page. Once users provide their credentials, the server validates them and issues a temporary authorization code. The client then exchanges this code for an access token, which allows it to make authenticated API requests. The server maintains all tokens in memory and validates each one upon request.
 
 ## 3. Function-by-Function Analysis
 
@@ -76,16 +78,16 @@ clients = {...}
 users = {...}
 ```
 
-**Purpose**: Initializes FastAPI application and defines in-memory storage for OAuth data.
-**Context**: Module-level initialization executed at import time.
-**Side effects**: Creates global state that persists across requests.
+**Purpose**: These variables initialize the FastAPI application and define in-memory storage for OAuth data.
+**Context**: This is module-level initialization, which executes when the module is imported.
+**Side effects**: This creates global state that persists across requests.
 
 ### `verify_client(client_id: str, client_secret: str = None) -> bool`
 
-**Purpose**: Validates client application credentials against registered clients.
+**Purpose**: This function validates client application credentials against a list of registered clients.
 **Signature**: `(client_id: str, client_secret: Optional[str]) -> bool`
-**Context**: Called by token endpoints to authenticate client applications.
-**Side effects**: None - pure function.
+**Context**: Token endpoints call this function to authenticate client applications.
+**Side effects**: None - this is a pure function.
 
 ```python
 def verify_client(client_id: str, client_secret: str = None) -> bool:
@@ -122,10 +124,10 @@ sequenceDiagram
 
 ### `verify_pkce(code_verifier: str, code_challenge: str, method: str = "S256") -> bool`
 
-**Purpose**: Implements PKCE (Proof Key for Code Exchange) verification for enhanced security.
+**Purpose**: This function implements PKCE (Proof Key for Code Exchange) verification to enhance security.
 **Signature**: `(code_verifier: str, code_challenge: str, method: str = "S256") -> bool`
-**Context**: Called during token exchange to prevent authorization code interception.
-**Side effects**: None - pure function.
+**Context**: This function is called during token exchange to prevent authorization code interception.
+**Side effects**: None - this is a pure function.
 
 ```python
 def verify_pkce(code_verifier: str, code_challenge: str, method: str = "S256") -> bool:
@@ -143,10 +145,10 @@ def verify_pkce(code_verifier: str, code_challenge: str, method: str = "S256") -
 
 ### `load_private_key()`
 
-**Purpose**: Loads RSA private key from filesystem for JWT signing.
+**Purpose**: This function loads the RSA private key from the filesystem for JWT signing.
 **Signature**: `() -> RSAPrivateKey`
-**Context**: Called by `generate_access_token()` to sign JWTs.
-**Side effects**: File I/O - reads from `keys/private_key.pem`.
+**Context**: `generate_access_token()` calls this function to sign JWTs.
+**Side effects**: This involves file I/O, as it reads from `keys/private_key.pem`.
 
 ```python
 def load_private_key():
@@ -169,10 +171,10 @@ def load_private_key():
 
 ### `generate_access_token(user_id: str, client_id: str, scopes: List[str]) -> str`
 
-**Purpose**: Creates a signed JWT access token with user claims and scopes.
+**Purpose**: This function creates a signed JWT access token, including user claims and scopes.
 **Signature**: `(user_id: str, client_id: str, scopes: List[str]) -> str`
-**Context**: Called during token issuance in authorization code and refresh flows.
-**Side effects**: File I/O (loads private key), generates unique JWT ID.
+**Context**: This function is called during token issuance in both authorization code and refresh flows.
+**Side effects**: This involves file I/O (loading the private key) and generates a unique JWT ID.
 
 ```python
 def generate_access_token(user_id: str, client_id: str, scopes: List[str]) -> str:
@@ -194,10 +196,10 @@ def generate_access_token(user_id: str, client_id: str, scopes: List[str]) -> st
 
 ### `generate_refresh_token() -> str`
 
-**Purpose**: Creates a cryptographically secure refresh token.
+**Purpose**: This function creates a cryptographically secure refresh token.
 **Signature**: `() -> str`
-**Context**: Called during initial token issuance.
-**Side effects**: Uses system random number generator.
+**Context**: This function is called during the initial token issuance.
+**Side effects**: It uses the system's random number generator.
 
 ```python
 def generate_refresh_token() -> str:
@@ -207,9 +209,9 @@ def generate_refresh_token() -> str:
 
 ### `@app.get("/")` - Root Endpoint
 
-**Purpose**: Provides OAuth server metadata and capabilities.
+**Purpose**: This endpoint provides metadata and capabilities of the OAuth server.
 **Signature**: `() -> dict`
-**Context**: Discovery endpoint for OAuth clients.
+**Context**: This serves as a discovery endpoint for OAuth clients.
 **Side effects**: None.
 
 ```python
@@ -229,10 +231,10 @@ async def root():
 
 ### `@app.get("/authorize")` - Authorization Endpoint (GET)
 
-**Purpose**: Displays login form to users for authentication.
+**Purpose**: This endpoint displays a login form to users for authentication.
 **Signature**: Complex with query parameters - see code.
-**Context**: First step in OAuth authorization code flow.
-**Side effects**: None - returns HTML.
+**Context**: This is the first step in the OAuth authorization code flow.
+**Side effects**: None - it returns HTML.
 
 **Internal sequence**:
 ```mermaid
@@ -253,10 +255,10 @@ sequenceDiagram
 
 ### `@app.post("/authorize")` - Authorization Endpoint (POST)
 
-**Purpose**: Processes login form submission and issues authorization codes.
+**Purpose**: This endpoint processes login form submissions and issues authorization codes.
 **Signature**: Accepts form data - see code.
-**Context**: Handles user authentication in OAuth flow.
-**Side effects**: Modifies `authorization_codes` global state.
+**Context**: This endpoint handles user authentication within the OAuth flow.
+**Side effects**: It modifies the `authorization_codes` global state.
 
 ```python
 @app.post("/authorize")
@@ -299,10 +301,10 @@ sequenceDiagram
 
 ### `@app.post("/token")` - Token Endpoint
 
-**Purpose**: Main token issuance endpoint supporting multiple grant types.
+**Purpose**: This is the main token issuance endpoint, supporting multiple grant types.
 **Signature**: Accepts form data for various grant types.
-**Context**: Central endpoint for obtaining access tokens.
-**Side effects**: Delegates to specific grant handlers.
+**Context**: This serves as the central endpoint for obtaining access tokens.
+**Side effects**: It delegates to specific grant handlers.
 
 ```python
 @app.post("/token")
@@ -318,40 +320,40 @@ async def token_endpoint(
 ):
 ```
 
-### `handle_authorization_code_grant(...)` 
+### `handle_authorization_code_grant(...)`
 
-**Purpose**: Exchanges authorization codes for access tokens.
+**Purpose**: This function exchanges authorization codes for access tokens.
 **Signature**: Multiple parameters for code validation.
-**Context**: Called by token endpoint for authorization_code grant.
-**Side effects**: Modifies `access_tokens` and `refresh_tokens` stores.
+**Context**: The token endpoint calls this for the `authorization_code` grant.
+**Side effects**: It modifies the `access_tokens` and `refresh_tokens` stores.
 
 **Key operations**:
-1. Verify client credentials
-2. Validate authorization code
-3. Check code expiration and usage
-4. Verify PKCE if present
-5. Generate and store tokens
+1. Verifies client credentials
+2. Validates the authorization code
+3. Checks code expiration and usage
+4. Verifies PKCE if present
+5. Generates and stores tokens
 
 ### `handle_client_credentials_grant(...)`
 
-**Purpose**: Issues tokens for machine-to-machine authentication.
+**Purpose**: This function issues tokens for machine-to-machine authentication.
 **Signature**: `(client_id, client_secret, scope) -> dict`
-**Context**: Called for service accounts without user interaction.
-**Side effects**: Modifies `access_tokens` store.
+**Context**: This function is called for service accounts without user interaction.
+**Side effects**: It modifies the `access_tokens` store.
 
 ### `handle_refresh_token_grant(...)`
 
-**Purpose**: Issues new access tokens using refresh tokens.
+**Purpose**: This function issues new access tokens using refresh tokens.
 **Signature**: `(client_id, client_secret, refresh_token) -> dict`
-**Context**: Called when access tokens expire.
-**Side effects**: Revokes old tokens, creates new ones.
+**Context**: This function is called when access tokens expire.
+**Side effects**: It revokes old tokens and creates new ones.
 
 ### `@app.get("/userinfo")` - User Information Endpoint
 
-**Purpose**: Returns authenticated user information.
+**Purpose**: This endpoint returns authenticated user information.
 **Signature**: `(request: Request) -> dict`
-**Context**: Protected endpoint requiring valid access token.
-**Side effects**: Reads from `access_tokens` store.
+**Context**: This is a protected endpoint that requires a valid access token.
+**Side effects**: It reads from the `access_tokens` store.
 
 ```python
 @app.get("/userinfo")
@@ -370,31 +372,31 @@ async def userinfo(request: Request):
 
 ### `@app.post("/revoke")` - Token Revocation Endpoint
 
-**Purpose**: Allows clients to revoke tokens.
-**Signature**: Accepts token and client credentials.
-**Context**: Security feature for token lifecycle management.
-**Side effects**: Removes tokens from stores.
+**Purpose**: This endpoint allows clients to revoke tokens.
+**Signature**: Accepts a token and client credentials.
+**Context**: This is a security feature for managing the token lifecycle.
+**Side effects**: It removes tokens from storage.
 
 ### `@app.get("/health")` - Health Check Endpoint
 
-**Purpose**: Container/orchestration health monitoring.
+**Purpose**: This endpoint is for container and orchestration health monitoring.
 **Signature**: `() -> dict`
-**Context**: Used by Docker/Kubernetes.
+**Context**: This is used by Docker and Kubernetes.
 **Side effects**: None.
 
 ### `@app.get("/debug/tokens")` - Debug Endpoint
 
-**Purpose**: Development tool to inspect active tokens.
+**Purpose**: This endpoint is a development tool for inspecting active tokens.
 **Signature**: `() -> dict`
-**Context**: Should be disabled in production.
-**Side effects**: None - read-only.
+**Context**: This should be disabled in production environments.
+**Side effects**: None - it is read-only.
 
 ### `main()` - Application Entry Point
 
-**Purpose**: Bootstraps and starts the OAuth server.
+**Purpose**: This function bootstraps and starts the OAuth server.
 **Signature**: `() -> None`
-**Context**: Called when script runs directly.
-**Side effects**: Starts HTTP server, prints to console.
+**Context**: This function is called when the script runs directly.
+**Side effects**: It starts the HTTP server and prints information to the console.
 
 ```python
 def main():
@@ -491,47 +493,47 @@ graph TB
     B1 --> E2
 ```
 
-**Architecture Description**: The OAuth server follows a three-tier architecture. The API layer handles HTTP requests through FastAPI endpoints. The business logic layer implements OAuth 2.1 flows including PKCE validation and various grant types. The storage layer uses in-memory dictionaries (noted as not production-ready). A security layer handles cryptographic operations including JWT signing with RSA keys. External dependencies include configuration files and RSA key pairs.
+**Architecture Description**: The OAuth server operates on a three-tier architecture. The API layer manages HTTP requests via FastAPI endpoints. The business logic layer handles OAuth 2.1 flows, including PKCE validation and various grant types. The storage layer utilizes in-memory dictionaries, which are not suitable for production use. A dedicated security layer manages cryptographic operations, such as JWT signing with RSA keys. External dependencies include configuration files and RSA key pairs.
 
 ### Layer Interfaces
 
 1. **API → Business Logic**
-   - HTTP request data transforms into function parameters
-   - Business exceptions map to HTTP status codes
-   - Async/await pattern throughout
+    - HTTP request data is converted into function parameters.
+    - Business exceptions are mapped to appropriate HTTP status codes.
+    - The async/await pattern is used throughout.
 
 2. **Business Logic → Storage**
-   - Direct dictionary access (not abstracted)
-   - No transaction support
-   - Time-based expiration handled manually
+    - There is direct access to dictionaries without abstraction.
+    - No transaction support is included.
+    - Time-based expiration is handled manually.
 
 3. **Business Logic → Security**
-   - JWT library for token generation
-   - Python secrets module for random tokens
-   - Cryptography library for key management
+    - A JWT library is used for token generation.
+    - Python's `secrets` module generates random tokens.
+    - A cryptography library is used for key management.
 
 ### Cross-Cutting Concerns
 
 1. **Security**
-   - PKCE implementation for authorization code flow
-   - JWT with RS256 algorithm
-   - Time-based token expiration
-   - Client authentication
+    - PKCE is implemented for the authorization code flow.
+    - JWTs utilize the RS256 algorithm with proper claims.
+    - Time-based token expiration is in place.
+    - Client authentication is supported.
 
 2. **Error Handling**
-   - FastAPI HTTPException for API errors
-   - Validation through FastAPI/Pydantic
-   - FileNotFoundError for missing keys
+    - FastAPI's `HTTPException` is used for API errors.
+    - Validation is performed through FastAPI and Pydantic.
+    - `FileNotFoundError` is raised for missing keys.
 
 3. **Configuration**
-   - External Config module imported
-   - Hardcoded demo credentials (noted as development only)
-   - Environment-based server configuration
+    - An external `Config` module is imported.
+    - Hardcoded demo credentials are used (noted as development-only).
+    - Server configuration is based on environment settings.
 
 4. **Monitoring/Debugging**
-   - Health check endpoint for container orchestration
-   - Debug endpoint showing active tokens
-   - Console logging on startup
+    - A health check endpoint is available for container orchestration.
+    - A debug endpoint allows inspection of active tokens.
+    - Console logging is enabled on startup.
 
 ### Class Relationships
 
@@ -583,25 +585,103 @@ classDiagram
     FastAPI ..> Config : imports
 ```
 
-**Class Diagram Description**: The application uses Pydantic models (TokenRequest, AuthorizeRequest) for request validation. The FastAPI instance serves as the main application container. Configuration is handled by an external Config class. Data persistence uses simple dictionary objects rather than formal classes, indicating this is a demonstration implementation. The relationships are primarily usage-based rather than inheritance, following a functional programming style with object-oriented elements only for data validation.
+**Class Diagram Description**: The application uses Pydantic models, specifically `TokenRequest` and `AuthorizeRequest`, for request validation. The FastAPI instance acts as the primary application container. Configuration is managed by an external `Config` class. Data persistence relies on simple dictionary objects rather than formal classes, highlighting its demonstration-oriented implementation. The relationships are primarily usage-based rather than inheritance, aligning with a functional programming style that incorporates object-oriented elements mainly for data validation.
 
 ## 5. Security Considerations
 
-The code includes several security measures appropriate for a demo:
+The code incorporates several security measures suitable for a demo environment:
 
-1. **PKCE Support**: Protects against authorization code interception
-2. **JWT Tokens**: Uses RS256 algorithm with proper claims
-3. **Token Expiration**: Implements time-based validity
-4. **Scope Validation**: Ensures users can only grant permitted scopes
+1. **PKCE Support**: This protects against authorization code interception.
+2. **JWT Tokens**: These use the RS256 algorithm with appropriate claims.
+3. **Token Expiration**: This implements time-based validity for tokens.
+4. **Scope Validation**: This ensures users can only grant permitted scopes.
 
-However, it explicitly acknowledges production limitations:
+However, the analysis explicitly points out limitations for production use:
 
-1. **Plaintext Passwords**: Stored directly in code
-2. **In-Memory Storage**: No persistence across restarts
-3. **Hardcoded Secrets**: Client secrets in source code
-4. **No Rate Limiting**: Vulnerable to brute force attacks
-5. **No HTTPS Enforcement**: Tokens transmitted insecurely
+1. **Plaintext Passwords**: Passwords are stored directly in the code.
+2. **In-Memory Storage**: Data does not persist across restarts.
+3. **Hardcoded Secrets**: Client secrets are present in the source code.
+4. **No Rate Limiting**: The system is vulnerable to brute force attacks.
+5. **No HTTPS Enforcement**: Tokens are transmitted insecurely.
 
 ## Completion Summary
 
-This analysis covers every function, endpoint, and architectural component of the OAuth 2.1 authorization server. The implementation provides a functional demonstration of OAuth 2.1 flows including PKCE support, multiple grant types, and JWT token generation. While suitable for development and testing, the code clearly indicates areas requiring enhancement for production use, particularly around secret management, data persistence, and security hardening.
+This analysis has thoroughly examined every function, endpoint, and architectural component of the OAuth 2.1 authorization server. The implementation effectively demonstrates OAuth 2.1 flows, including PKCE support, various grant types, and JWT token generation. While adequate for development and testing, the code clearly identifies areas that require enhancement for production deployment, particularly concerning secret management, data persistence, and overall security hardening.
+
+Chat:
+
+🔴 Correctness Improvements:
+
+* "The application has one primary entry point: 1. **`main()` function** (lines 614-636) - Starts the FastAPI/Uvicorn server - Initializes the OAuth 2.1 authorization server - Binds to host/port from configuration - Prints server information to console" → "The application has one primary entry point: 1. **`main()` function** (lines 614-636) - This function starts the FastAPI/Uvicorn server. - It initializes the OAuth 2.1 authorization server. - It binds to the host/port specified in the configuration. - It prints server information to the console."
+    Reason: Adding periods at the end of each bullet point ensures proper sentence completion and consistency, improving readability.
+* "**Purpose**: Initialize FastAPI application and define in-memory storage for OAuth data. **Context**: Module-level initialization executed at import time. **Side effects**: Creates global state that persists across requests." → "**Purpose**: These variables initialize the FastAPI application and define in-memory storage for OAuth data. **Context**: This is module-level initialization, which executes when the module is imported. **Side effects**: This creates global state that persists across requests."
+    Reason: Adjusting "Initialize" to "These variables initialize" and adding "This is" and "This creates" clarifies the subject of the sentences and improves flow.
+* "**Purpose**: Validates client application credentials against registered clients. **Signature**: `(client_id: str, client_secret: Optional[str]) -> bool` **Context**: Called by token endpoints to authenticate client applications. **Side effects**: None - pure function." → "**Purpose**: This function validates client application credentials against a list of registered clients. **Signature**: `(client_id: str, client_secret: Optional[str]) -> bool` **Context**: Token endpoints call this function to authenticate client applications. **Side effects**: None - this is a pure function."
+    Reason: Adding "This function" clarifies the subject and makes the sentences more complete. "a list of" provides a bit more detail about `registered clients`.
+* "**Purpose**: Implements PKCE (Proof Key for Code Exchange) verification for enhanced security. **Signature**: `(code_verifier: str, code_challenge: str, method: str = "S256") -> bool` **Context**: Called during token exchange to prevent authorization code interception. **Side effects**: None - pure function." → "**Purpose**: This function implements PKCE (Proof Key for Code Exchange) verification to enhance security. **Signature**: `(code_verifier: str, code_challenge: str, method: str = "S256") -> bool` **Context**: This function is called during token exchange to prevent authorization code interception. **Side effects**: None - this is a pure function."
+    Reason: Adding "This function" and "This function is called" clarifies the subject and improves sentence structure, making the explanation clearer.
+* "**Purpose**: Loads RSA private key from filesystem for JWT signing. **Signature**: `() -> RSAPrivateKey` **Context**: Called by `generate_access_token()` to sign JWTs. **Side effects**: File I/O - reads from `keys/private_key.pem`." → "**Purpose**: This function loads the RSA private key from the filesystem for JWT signing. **Signature**: `() -> RSAPrivateKey` **Context**: `generate_access_token()` calls this function to sign JWTs. **Side effects**: This involves file I/O, as it reads from `keys/private_key.pem`."
+    Reason: Adding "This function" and "This involves" clarifies the subject and improves the flow of the sentences.
+* "**Purpose**: Creates a signed JWT access token with user claims and scopes. **Signature**: `(user_id: str, client_id: str, scopes: List[str]) -> str` **Context**: Called during token issuance in authorization code and refresh flows. **Side effects**: File I/O (loads private key), generates unique JWT ID." → "**Purpose**: This function creates a signed JWT access token, including user claims and scopes. **Signature**: `(user_id: str, client_id: str, scopes: List[str]) -> str` **Context**: This function is called during token issuance in both authorization code and refresh flows. **Side effects**: This involves file I/O (loading the private key) and generates a unique JWT ID."
+    Reason: Adding "This function" and clarifying "in both authorization code and refresh flows" improves precision and makes the explanation more complete.
+* "**Purpose**: Creates a cryptographically secure refresh token. **Signature**: `() -> str` **Context**: Called during initial token issuance. **Side effects**: Uses system random number generator." → "**Purpose**: This function creates a cryptographically secure refresh token. **Signature**: `() -> str` **Context**: This function is called during the initial token issuance. **Side effects**: It uses the system's random number generator."
+    Reason: Adding "This function" and "It uses" clarifies the subject and improves sentence flow.
+* "**Purpose**: Provides OAuth server metadata and capabilities. **Signature**: `() -> dict` **Context**: Discovery endpoint for OAuth clients. **Side effects**: None." → "**Purpose**: This endpoint provides metadata and capabilities of the OAuth server. **Signature**: `() -> dict` **Context**: This serves as a discovery endpoint for OAuth clients. **Side effects**: None."
+    Reason: Adding "This endpoint" and "This serves" clarifies the subject and improves sentence structure.
+* "**Purpose**: Displays login form to users for authentication. **Signature**: Complex with query parameters - see code. **Context**: First step in OAuth authorization code flow. **Side effects**: None - returns HTML." → "**Purpose**: This endpoint displays a login form to users for authentication. **Signature**: Complex with query parameters - see code. **Context**: This is the first step in the OAuth authorization code flow. **Side effects**: None - it returns HTML."
+    Reason: Adding "This endpoint" and "This is" clarifies the subject and improves sentence structure.
+* "**Purpose**: Processes login form submission and issues authorization codes. **Signature**: Accepts form data - see code. **Context**: Handles user authentication in OAuth flow. **Side effects**: Modifies `authorization_codes` global state." → "**Purpose**: This endpoint processes login form submissions and issues authorization codes. **Signature**: Accepts form data - see code. **Context**: This endpoint handles user authentication within the OAuth flow. **Side effects**: It modifies the `authorization_codes` global state."
+    Reason: Adding "This endpoint" and "It modifies" clarifies the subject and improves sentence structure.
+* "**Purpose**: Main token issuance endpoint supporting multiple grant types. **Signature**: Accepts form data for various grant types. **Context**: Central endpoint for obtaining access tokens. **Side effects**: Delegates to specific grant handlers." → "**Purpose**: This is the main token issuance endpoint, supporting multiple grant types. **Signature**: Accepts form data for various grant types. **Context**: This serves as the central endpoint for obtaining access tokens. **Side effects**: It delegates to specific grant handlers."
+    Reason: Adding "This is" and "It delegates" clarifies the subject and improves sentence structure.
+* "**Purpose**: Exchanges authorization codes for access tokens. **Signature**: Multiple parameters for code validation. **Context**: Called by token endpoint for authorization_code grant. **Side effects**: Modifies `access_tokens` and `refresh_tokens` stores." → "**Purpose**: This function exchanges authorization codes for access tokens. **Signature**: Multiple parameters for code validation. **Context**: The token endpoint calls this for the `authorization_code` grant. **Side effects**: It modifies the `access_tokens` and `refresh_tokens` stores."
+    Reason: Adding "This function" clarifies the subject, and changing "Called by" to "The token endpoint calls this for" provides a more active and clear phrasing.
+* "**Purpose**: Issues tokens for machine-to-machine authentication. **Signature**: `(client_id, client_secret, scope) -> dict` **Context**: Called for service accounts without user interaction. **Side effects**: Modifies `access_tokens` store." → "**Purpose**: This function issues tokens for machine-to-machine authentication. **Signature**: `(client_id, client_secret, scope) -> dict` **Context**: This function is called for service accounts without user interaction. **Side effects**: It modifies the `access_tokens` store."
+    Reason: Adding "This function" and "It modifies" clarifies the subject and improves sentence flow.
+* "**Purpose**: Issues new access tokens using refresh tokens. **Signature**: `(client_id, client_secret, refresh_token) -> dict` **Context**: Called when access tokens expire. **Side effects**: Revokes old tokens, creates new ones." → "**Purpose**: This function issues new access tokens using refresh tokens. **Signature**: `(client_id, client_secret, refresh_token) -> dict` **Context**: This function is called when access tokens expire. **Side effects**: It revokes old tokens and creates new ones."
+    Reason: Adding "This function" and "It revokes" clarifies the subject and improves sentence flow.
+* "**Purpose**: Returns authenticated user information. **Signature**: `(request: Request) -> dict` **Context**: Protected endpoint requiring valid access token. **Side effects**: Reads from `access_tokens` store." → "**Purpose**: This endpoint returns authenticated user information. **Signature**: `(request: Request) -> dict` **Context**: This is a protected endpoint that requires a valid access token. **Side effects**: It reads from the `access_tokens` store."
+    Reason: Adding "This endpoint" and "This is" clarifies the subject and improves sentence structure.
+* "**Purpose**: Allows clients to revoke tokens. **Signature**: Accepts token and client credentials. **Context**: Security feature for token lifecycle management. **Side effects**: Removes tokens from stores." → "**Purpose**: This endpoint allows clients to revoke tokens. **Signature**: Accepts a token and client credentials. **Context**: This is a security feature for managing the token lifecycle. **Side effects**: It removes tokens from storage."
+    Reason: Adding "This endpoint" and "It removes" clarifies the subject and improves sentence structure.
+* "**Purpose**: Container/orchestration health monitoring. **Signature**: `() -> dict` **Context**: Used by Docker/Kubernetes. **Side effects**: None." → "**Purpose**: This endpoint is for container and orchestration health monitoring. **Signature**: `() -> dict` **Context**: This is used by Docker and Kubernetes. **Side effects**: None."
+    Reason: Adding "This endpoint is for" and "This is used" clarifies the subject and improves sentence structure.
+* "**Purpose**: Development tool to inspect active tokens. **Signature**: `() -> dict` **Context**: Should be disabled in production. **Side effects**: None - read-only." → "**Purpose**: This endpoint is a development tool for inspecting active tokens. **Signature**: `() -> dict` **Context**: This should be disabled in production environments. **Side effects**: None - it is read-only."
+    Reason: Adding "This endpoint is a" and clarifying "in production environments" improves clarity and specificity.
+* "**Purpose**: Bootstraps and starts the OAuth server. **Signature**: `() -> None` **Context**: Called when script runs directly. **Side effects**: Starts HTTP server, prints to console." → "**Purpose**: This function bootstraps and starts the OAuth server. **Signature**: `() -> None` **Context**: This function is called when the script runs directly. **Side effects**: It starts the HTTP server and prints information to the console."
+    Reason: Adding "This function" and "It starts" clarifies the subject and improves sentence structure.
+* "The OAuth server follows a three-tier architecture. The API layer handles HTTP requests through FastAPI endpoints. The business logic layer implements OAuth 2.1 flows including PKCE validation and various grant types. The storage layer uses in-memory dictionaries (noted as not production-ready). A security layer handles cryptographic operations including JWT signing with RSA keys. External dependencies include configuration files and RSA key pairs." → "The OAuth server operates on a three-tier architecture. The API layer manages HTTP requests via FastAPI endpoints. The business logic layer handles OAuth 2.1 flows, including PKCE validation and various grant types. The storage layer utilizes in-memory dictionaries, which are not suitable for production use. A dedicated security layer manages cryptographic operations, such as JWT signing with RSA keys. External dependencies include configuration files and RSA key pairs."
+    Reason: Changing "follows a three-tier architecture" to "operates on a three-tier architecture" and adjusting verb tenses like "manages" and "handles" for consistency and a more active voice. Adding "dedicated" before "security layer" subtly enhances description.
+* "1. **API → Business Logic** - HTTP request data transformed into function parameters - Business exceptions mapped to HTTP status codes - Async/await pattern throughout" → "1. **API → Business Logic** - HTTP request data is converted into function parameters. - Business exceptions are mapped to appropriate HTTP status codes. - The async/await pattern is used throughout."
+    Reason: Adding "is converted", "are mapped", and "The...is used" improves the grammatical structure and readability of the bullet points.
+* "2. **Business Logic → Storage** - Direct dictionary access (not abstracted) - No transaction support - Time-based expiration handled manually" → "2. **Business Logic → Storage** - There is direct access to dictionaries without abstraction. - No transaction support is included. - Time-based expiration is handled manually."
+    Reason: Adding "There is", "is included", and "is handled" improves the grammatical structure and clarity of the bullet points.
+* "3. **Business Logic → Security** - JWT library for token generation - Python secrets module for random tokens - Cryptography library for key management" → "3. **Business Logic → Security** - A JWT library is used for token generation. - Python's `secrets` module generates random tokens. - A cryptography library is used for key management."
+    Reason: Adding "A...is used", "generates", and "A...is used" improves the grammatical structure and clarity of the bullet points.
+* "The application uses Pydantic models (TokenRequest, AuthorizeRequest) for request validation. The FastAPI instance serves as the main application container. Configuration is handled by an external Config class. Data persistence uses simple dictionary objects rather than formal classes, indicating this is a demonstration implementation. The relationships are primarily usage-based rather than inheritance, following a functional programming style with object-oriented elements only for data validation." → "The application uses Pydantic models, specifically `TokenRequest` and `AuthorizeRequest`, for request validation. The FastAPI instance acts as the primary application container. Configuration is managed by an external `Config` class. Data persistence relies on simple dictionary objects rather than formal classes, highlighting its demonstration-oriented implementation. The relationships are primarily usage-based rather than inheritance, aligning with a functional programming style that incorporates object-oriented elements mainly for data validation."
+    Reason: Adding "specifically" and changing "serves as" to "acts as" and "uses" to "relies on" makes the description more precise and varied. "highlighting its demonstration-oriented implementation" clarifies the intent.
+
+🔵 Clarity & Conciseness:
+
+* "The OAuth server manages a three-party authentication dance." → "The OAuth server facilitates a three-party authentication process."
+    Reason: "Authentication process" is a more formal and precise term than "authentication dance," which might sound a bit informal for a technical document. "Facilitates" also sounds more active and appropriate for a system role.
+* "First, a client application redirects users to the authorization server's login page. After users enter their credentials, the server validates them and issues a temporary authorization code. The client then exchanges this code for an access token, which it can use to make authenticated API requests. The server tracks all tokens in memory and validates them on each request." → "Initially, a client application directs users to the authorization server's login page. Once users provide their credentials, the server validates them and issues a temporary authorization code. The client then exchanges this code for an access token, which allows it to make authenticated API requests. The server maintains all tokens in memory and validates each one upon request."
+    Reason: Changing "First" to "Initially" and "After" to "Once" provides a smoother transition. "Provides their credentials" is slightly more active than "enter their credentials." "Allows it to make" is a bit more direct than "which it can use to make." "Maintains" is a good alternative to "tracks," and "validates each one upon request" is a more concise phrasing.
+* "The code includes several security measures appropriate for a demo:" → "The code incorporates several security measures suitable for a demo environment:"
+    Reason: "Incorporates" and "suitable" are good synonyms that maintain the meaning. Adding "environment" provides more context.
+* "1. **PKCE Support**: Protects against authorization code interception 2. **JWT Tokens**: Uses RS256 algorithm with proper claims 3. **Token Expiration**: Implements time-based validity 4. **Scope Validation**: Ensures users can only grant permitted scopes" → "1. **PKCE Support**: This protects against authorization code interception. 2. **JWT Tokens**: These use the RS256 algorithm with appropriate claims. 3. **Token Expiration**: This implements time-based validity for tokens. 4. **Scope Validation**: This ensures users can only grant permitted scopes."
+    Reason: Adding "This protects," "These use," "This implements," and "This ensures" makes each point a complete sentence, improving clarity and flow. Adding "for tokens" also adds a bit more clarity.
+* "However, it explicitly acknowledges production limitations:" → "However, the analysis explicitly points out limitations for production use:"
+    Reason: "The analysis explicitly points out" is a more formal and precise way to attribute the acknowledgment, making the sentence more robust.
+* "1. **Plaintext Passwords**: Stored directly in code 2. **In-Memory Storage**: No persistence across restarts 3. **Hardcoded Secrets**: Client secrets in source code 4. **No Rate Limiting**: Vulnerable to brute force attacks 5. **No HTTPS Enforcement**: Tokens transmitted insecurely" → "1. **Plaintext Passwords**: Passwords are stored directly in the code. 2. **In-Memory Storage**: Data does not persist across restarts. 3. **Hardcoded Secrets**: Client secrets are present in the source code. 4. **No Rate Limiting**: The system is vulnerable to brute force attacks. 5. **No HTTPS Enforcement**: Tokens are transmitted insecurely."
+    Reason: Expanding the points into full sentences with clear subjects ("Passwords are," "Data does not," "Client secrets are present," "The system is," "Tokens are transmitted") significantly improves clarity and readability.
+* "This analysis has covered every function, endpoint, and architectural component of the OAuth 2.1 authorization server. The implementation provides a functional demonstration of OAuth 2.1 flows including PKCE support, multiple grant types, and JWT token generation. While suitable for development and testing, the code clearly indicates areas requiring enhancement for production use, particularly around secret management, data persistence, and security hardening." → "This analysis has thoroughly examined every function, endpoint, and architectural component of the OAuth 2.1 authorization server. The implementation effectively demonstrates OAuth 2.1 flows, including PKCE support, various grant types, and JWT token generation. While adequate for development and testing, the code clearly identifies areas that require enhancement for production deployment, particularly concerning secret management, data persistence, and overall security hardening."
+    Reason: Replacing "covered" with "thoroughly examined" enhances the sense of comprehensive analysis. Changing "provides a functional demonstration" to "effectively demonstrates" suggests a higher quality of demonstration. "Including" to "includes" and "multiple" to "various" are small stylistic choices. "Requiring enhancement" to "that require enhancement" makes it a complete clause. "Around" to "concerning" is more formal, and "security hardening" is a more precise technical term. "Production deployment" instead of "production use" is also more specific.
+
+🟢 Engagement Enhancements:
+
+* None, as the original text is already clear and concise for a technical document. Engagement here would typically involve adding more evocative language or storytelling, which is not suitable for this type of content.
+
+🟣 Delivery Adjustments:
+
+* None, as the original text maintains a consistent and appropriate formal tone for a technical architectural analysis. Adding conversational or overly encouraging language would detract from its objective nature.
