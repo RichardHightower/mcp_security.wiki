@@ -1,5 +1,11 @@
 # Mock Security Monitoring Module - Complete Architectural Analysis
 
+This is just a placeholder for what is needed for the security audit trail.
+
+The mock implementation has several significant limitations. It cannot capture OAuth and JWT context, such as client IDs and scopes, which is crucial for authentication. Additionally, it uses memory-only storage, resulting in the loss of events upon restart, making it inappropriate for maintaining audit trails. The implementation is not thread-safe, leaving the `events` list vulnerable to corruption from concurrent access. Moreover, it does not provide any correlation with security elements like request IDs, session IDs, or distributed tracing. Lastly, there is no standardized structure or validation for the events, limiting the effectiveness of the logging system.
+
+We discuss this at length and allude to solutions below. 
+
 ## 1. Top-level Overview
 
 ### Entry Points
