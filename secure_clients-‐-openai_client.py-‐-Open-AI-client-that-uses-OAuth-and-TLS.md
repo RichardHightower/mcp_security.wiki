@@ -388,8 +388,13 @@ async def _verify_token_scopes(self, required_scopes: List[str]) -> bool:
         return False
 
 ```
-
+<p>
+<del>
 **Security Note**: This implementation skips signature verification for demonstration. Production deployments should verify JWT signatures using the OAuth server's public key.
+</del>
+</p>
+
+We added JWT validation see updates at the end of this doc. 
 
 ## 8. Tool Execution
 
@@ -686,3 +691,170 @@ async def main():
 ## Conclusion
 
 This analysis thoroughly describes the SecureOpenAIMCPClient, detailing its structure, functionality, and interactions with OpenAI, OAuth, and MCP servers. The client demonstrates robust integration patterns including secure token management, dynamic tool discovery, comprehensive error handling, and proper resource management through AsyncExitStack. While it employs strong security measures suitable for demonstration, key areas for production hardening have been identified, particularly around JWT signature verification and dynamic scope management. The architecture provides a solid foundation for building secure, scalable integrations between AI services and protected backend systems.
+
+----
+
+# Updated JWT-Related Sections for OpenAI MCP Client
+
+## 4. SecureOpenAIMCPClient Class
+
+### Class Definition and Initialization
+
+```python
+class SecureOpenAIMCPClient:
+    """OpenAI client with comprehensive MCP security integration."""
+
+    def __init__(self, openai_api_key: str, oauth_config: dict):
+        # ... existing initialization code ...
+
+        # For development with self-signed certificates, disable SSL verification
+        self.http_client = httpx.AsyncClient(
+            verify=False,  # Updated: Now explicitly disables SSL for self-signed certs
+            timeout=30.0
+        )
+```
+
+**Updated Note**: The HTTP client now explicitly disables SSL verification (`verify=False`) for development environments with self-signed certificates. In production, this should be changed to use proper CA certificates.
+
+## 5. Authentication Methods
+
+### Get OAuth Public Key - `async def get_oauth_public_key(self) -> str` **(NEW METHOD)**
+
+**Purpose**: Fetches the OAuth server's public key from the JWKS endpoint for JWT signature verification.
+**Context**: Called by `_verify_token_scopes()` to enable proper JWT validation.
+**Side effects**: Makes HTTP request to OAuth server's JWKS endpoint.
+
+```python
+async def get_oauth_public_key(self) -> str:
+    """Fetch OAuth server's public key for JWT verification."""
+    try:
+        # Get the base OAuth URL
+        oauth_base_url = self.oauth_config['token_url'].replace('/token', '')
+        jwks_url = f"{oauth_base_url}/jwks"
+        
+        # Use the same HTTP client we use for token requests
+        response = await self.http_client.get(jwks_url)
+        
+        if response.status_code != 200:
+            raise Exception(f"Failed to fetch JWKS: {response.status_code}")
+            
+        jwks = response.json()
+        
+        # Get the first key (in production, might need to match 'kid')
+        if 'keys' not in jwks or not jwks['keys']:
+            raise Exception("No keys found in JWKS response")
+            
+        # Return the first RSA public key
+        return jwks['keys'][0]
+        
+    except Exception as e:
+        print(f"⚠️  Failed to fetch OAuth public key: {e}")
+        print("   Falling back to signature verification disabled")
+        return None
+```
+
+**Key Features**:
+- **Dynamic Key Discovery**: Fetches public keys from OAuth server's JWKS endpoint
+- **Graceful Fallback**: Returns None if key fetch fails, allowing fallback to unverified mode
+- **Error Logging**: Provides clear feedback when key retrieval fails
+
+## 7. Permission Management
+
+### Verify Token Scopes - `async def _verify_token_scopes(self, required_scopes: List[str]) -> bool` **(UPDATED)**
+
+**Purpose**: Validates that current token has required permissions with proper JWT signature verification.
+**Context**: Called before tool execution for authorization.
+**Side effects**: Makes HTTP request to fetch public key on first verification.
+
+```python
+async def _verify_token_scopes(self, required_scopes: List[str]) -> bool:
+    """Verify the current token has required scopes with proper JWT signature verification."""
+    if not self.access_token:
+        return False
+
+    try:
+        # Get the OAuth server's public key for verification
+        public_key_jwk = await self.get_oauth_public_key()
+        
+        if public_key_jwk:
+            # Proper JWT verification with signature check
+            try:
+                # Convert JWK to PEM format for PyJWT
+                from jwt.algorithms import RSAAlgorithm
+                public_key = RSAAlgorithm.from_jwk(public_key_jwk)
+                
+                # Verify JWT with full signature validation
+                payload = jwt.decode(
+                    self.access_token,
+                    key=public_key,
+                    algorithms=["RS256"],
+                    audience=self.oauth_config.get('client_id'),  # Verify audience
+                    issuer=self.oauth_config.get('token_url', '').replace('/token', '')  # Verify issuer
+                )
+                
+                print("✅ JWT signature verification successful")
+                
+            except jwt.InvalidTokenError as e:
+                print(f"❌ JWT signature verification failed: {e}")
+                return False
+        else:
+            # Fallback to unverified decode if public key unavailable
+            print("⚠️  Using unverified JWT decode (development only)")
+            payload = jwt.decode(
+                self.access_token,
+                options={"verify_signature": False}
+            )
+        
+        # Check scopes
+        token_scopes = payload.get('scope', '').split()
+        has_required_scopes = all(scope in token_scopes for scope in required_scopes)
+        
+        if has_required_scopes:
+            print(f"✅ Token has required scopes: {required_scopes}")
+        else:
+            print(f"❌ Token missing scopes. Has: {token_scopes}, Needs: {required_scopes}")
+            
+        return has_required_scopes
+        
+    except Exception as e:
+        print(f"❌ Token verification error: {e}")
+        return False
+```
+
+**Updated Security Features**:
+- **Full JWT Signature Verification**: Now properly validates JWT signatures using RSA public keys
+- **JWK to PEM Conversion**: Uses PyJWT's RSAAlgorithm to convert JWK format to usable public key
+- **Audience Validation**: Verifies the token is intended for this client
+- **Issuer Validation**: Ensures the token comes from the expected OAuth server
+- **Graceful Degradation**: Falls back to unverified mode if public key unavailable (development only)
+- **Enhanced Logging**: Provides clear feedback on verification success/failure and scope validation
+
+**Security Note**: The implementation now includes proper JWT signature verification for production use. The fallback to unverified mode should only be used in development environments and should be disabled in production deployments.
+
+## 14. Security Considerations
+
+### Implemented Security Measures (UPDATED)
+
+1. **OAuth 2.1 Client Credentials Grant**: Machine-to-machine authentication without user interaction
+2. **Bearer Token Authentication**: Secure token transmission in Authorization headers
+3. **Token Lifecycle Management**: Proactive refresh before expiration
+4. **Scope-Based Authorization**: Runtime verification of permissions
+5. **TLS/SSL Verification**: CA certificate support for secure connections (currently disabled for development)
+6. **Secure Credential Storage**: Environment variables and .env files
+7. **JWT Signature Verification** *(NEW)*: Full cryptographic validation of JWT tokens using RSA public keys from JWKS endpoint
+
+### Production Hardening Requirements (UPDATED)
+
+1. ~~**JWT Signature Verification**: Enable signature verification in `_verify_token_scopes`~~ ✅ **IMPLEMENTED**
+2. **Dynamic Scope Mapping**: Fetch tool-scope mappings from server metadata
+3. **Client-Side Rate Limiting**: Implement proactive throttling
+4. **Circuit Breakers**: Add failure detection and recovery
+5. **Audit Logging**: Log all security-relevant events
+6. **Token Rotation**: Implement refresh token rotation
+7. **Certificate Pinning**: Consider pinning server certificates
+8. **Enable SSL Verification** *(NEW)*: Change `verify=False` to use proper CA certificates in production
+9. **Key Rotation Support** *(NEW)*: Implement proper `kid` (Key ID) matching for key rotation scenarios
+
+## Conclusion (UPDATED)
+
+This analysis thoroughly describes the SecureOpenAIMCPClient, detailing its structure, functionality, and interactions with OpenAI, OAuth, and MCP servers. The client demonstrates robust integration patterns including secure token management, dynamic tool discovery, comprehensive error handling, and proper resource management through AsyncExitStack. The implementation now includes full JWT signature verification using public keys fetched from the OAuth server's JWKS endpoint, significantly enhancing security. While the current implementation disables SSL verification for development convenience, production deployments should enable proper certificate validation. The architecture provides a solid foundation for building secure, scalable integrations between AI services and protected backend systems.
