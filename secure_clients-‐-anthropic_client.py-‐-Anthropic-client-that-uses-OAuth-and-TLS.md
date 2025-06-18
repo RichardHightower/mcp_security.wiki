@@ -212,6 +212,43 @@ sequenceDiagram
 5. Calculates absolute expiration time and stores both values
 6. Returns the new access token
 
+### Get OAuth Public Key - `async def get_oauth_public_key(self) -> str` **(NEW METHOD)**
+
+```mermaid
+sequenceDiagram
+    participant Method as get_oauth_public_key
+    participant HTTPClient as http_client
+    participant OAuth as OAuth Server
+    
+    Method->>Method: Build JWKS URL from token URL
+    Method->>HTTPClient: GET /jwks
+    HTTPClient->>OAuth: Request public keys
+    alt Response is 200 OK
+        OAuth-->>HTTPClient: JWKS response
+        HTTPClient-->>Method: JSON with keys
+        Method->>Method: Extract first RSA key
+        Method-->>Method: Return JWK
+    else Request failed
+        OAuth-->>HTTPClient: Error response
+        HTTPClient-->>Method: Error
+        Method->>Method: Log warning
+        Method-->>Method: Return None
+    end
+```
+
+**Step-by-Step**:
+1. Constructs JWKS endpoint URL by replacing '/token' with '/jwks' in OAuth URL
+2. Makes GET request to fetch public keys from OAuth server
+3. If successful, parses JSON response
+4. Extracts the first RSA public key from the 'keys' array
+5. Returns the JWK for JWT verification
+6. On failure, logs warning and returns None for fallback mode
+
+**Key Features**:
+- **Dynamic Key Discovery**: Fetches public keys from OAuth server's JWKS endpoint
+- **Graceful Fallback**: Returns None if key fetch fails, allowing fallback to unverified mode
+- **Error Logging**: Provides clear feedback when key retrieval fails
+
 ## 6. MCP Server Connection
 
 ### Connect to Secure MCP Server - `async def connect_to_secure_mcp_server(self)`
@@ -284,40 +321,69 @@ sequenceDiagram
 3. Returns list of required OAuth scopes for the tool
 4. Returns empty list if tool not found in mapping
 
-### Verify Token Scopes - `async def _verify_token_scopes(self, required_scopes: List[str]) -> bool`
+### Verify Token Scopes - `async def _verify_token_scopes(self, required_scopes: List[str]) -> bool` **(UPDATED)**
 
 ```mermaid
 sequenceDiagram
     participant Caller
     participant Method as _verify_token_scopes
+    participant JWKS as get_oauth_public_key
     participant JWT as jwt.decode
+    participant RSA as RSAAlgorithm
     
     Caller->>Method: required_scopes
     alt No access token
         Method-->>Caller: Return False
     else Token exists
-        Method->>JWT: Decode token (no signature verification)
-        alt Decode successful
+        Method->>JWKS: Fetch public key
+        JWKS-->>Method: JWK or None
+        alt Public key available
+            Method->>RSA: Convert JWK to PEM
+            RSA-->>Method: Public key
+            Method->>JWT: Decode with signature verification
+            alt Valid signature
+                JWT-->>Method: Token payload
+                Method->>Method: Print ✅ verification success
+            else Invalid signature
+                JWT-->>Method: InvalidTokenError
+                Method->>Method: Print ❌ verification failed
+                Method-->>Caller: Return False
+            end
+        else No public key
+            Method->>Method: Print ⚠️ fallback warning
+            Method->>JWT: Decode without verification
             JWT-->>Method: Token payload
-            Method->>Method: Extract scope claim
-            Method->>Method: Split scopes by space
-            Method->>Method: Check all required in token
-            Method-->>Caller: Return validation result
-        else Decode failed
-            Method-->>Caller: Return False
         end
+        Method->>Method: Extract & check scopes
+        Method->>Method: Print scope validation result
+        Method-->>Caller: Return scope check result
     end
 ```
 
 **Step-by-Step**:
 1. Checks if access token exists
-2. Decodes JWT without signature verification (demo only)
-3. Extracts 'scope' claim from token payload
-4. Splits scope string into individual scopes
-5. Verifies all required scopes are present in token
-6. Returns True if authorized, False otherwise
+2. Fetches OAuth server's public key via JWKS endpoint
+3. If public key is available:
+   - Converts JWK to PEM format using RSAAlgorithm
+   - Performs full JWT signature verification
+   - Validates audience matches client_id
+   - Validates issuer matches OAuth server URL
+   - Logs success or failure of signature verification
+4. If public key unavailable:
+   - Falls back to unverified decode (development only)
+   - Logs warning about fallback mode
+5. Extracts 'scope' claim from validated payload
+6. Verifies all required scopes are present in token
+7. Logs scope validation results
+8. Returns True if authorized, False otherwise
 
-**Security Note**: This implementation still skips signature verification for demonstration purposes. For production use, implement proper JWT signature verification similar to the OpenAI client by fetching the public key from the OAuth server's JWKS endpoint.
+**Security Features**:
+- **Full JWT Signature Verification**: Validates token authenticity using RSA public keys
+- **JWK to PEM Conversion**: Uses PyJWT's RSAAlgorithm for key format conversion
+- **Audience Validation**: Ensures token is intended for this client
+- **Issuer Validation**: Confirms token comes from expected OAuth server
+- **Graceful Degradation**: Falls back to unverified mode only when keys unavailable
+- **Comprehensive Logging**: Clear feedback on verification and authorization status
 
 ## 8. Tool Execution
 
@@ -522,31 +588,32 @@ sequenceDiagram
 - **OpenAI**: Uses `tool_calls` array in message response
 
 ### JWT Verification
-- **Anthropic**: Currently uses unverified JWT decode (still in development mode)
-- **OpenAI**: Implements full JWT signature verification with JWKS endpoint
+- **Anthropic**: Implements full JWT signature verification with JWKS endpoint ✅
+- **OpenAI**: Implements full JWT signature verification with JWKS endpoint ✅
 
-**Note**: JWT signature verification should be implemented for production use by adding a method to fetch public keys from the OAuth server's JWKS endpoint.
+Both clients now feature complete JWT cryptographic validation using public keys fetched from the OAuth server's JWKS endpoint, with graceful fallback for development environments.
 
 ## 13. Security Considerations
 
 ### Implemented Security Measures
-1. OAuth 2.0 client credentials flow
-2. Bearer token authentication
-3. Automatic token refresh
-4. Scope-based authorization
-5. SSL/TLS verification with CA certificate support
-6. Secure credential storage
-7. Custom SSL certificate configuration for development environments
+1. **OAuth 2.0 client credentials flow** - Machine-to-machine authentication
+2. **Bearer token authentication** - Secure token transmission in headers
+3. **Automatic token refresh** - Proactive token lifecycle management
+4. **Scope-based authorization** - Runtime permission verification
+5. **SSL/TLS verification** - CA certificate support with custom cert options
+6. **Secure credential storage** - Environment variables and .env files
+7. **JWT signature verification** ✅ - Full cryptographic validation using JWKS
+8. **Audience and issuer validation** - Ensures tokens are properly scoped
 
 ### Production Hardening Requirements
-1. **Enable JWT signature verification** - Implement JWKS endpoint fetching similar to OpenAI client
-2. Implement certificate pinning for additional security
-3. Add request signing for API calls
-4. Enhance error logging with security context
-5. Implement retry limits to prevent abuse
-6. Add comprehensive metric collection
-7. Implement key rotation support for JWT verification
-8. Consider using hardware security modules (HSM) for key storage
+1. **Implement key rotation support** - Handle multiple keys with 'kid' matching
+2. **Add certificate pinning** - Pin server certificates for additional security
+3. **Implement request signing** - Sign API requests for integrity
+4. **Enhance error logging** - Add security context to logs
+5. **Set retry limits** - Prevent abuse through excessive retries
+6. **Add metric collection** - Monitor security events and performance
+7. **Consider HSM integration** - Hardware security modules for key storage
+8. **Implement token revocation** - Check revocation lists before accepting tokens
 
 ## 14. Configuration and Error Handling
 
@@ -569,4 +636,4 @@ sequenceDiagram
 
 ## Conclusion
 
-The Secure Anthropic MCP Client demonstrates a robust integration pattern for connecting Claude with OAuth-protected backend services. It implements comprehensive security measures including proper SSL/TLS verification, handles Anthropic's specific conversation flow with tool results, and provides excellent error handling and user feedback. While JWT signature validation is still pending implementation (similar to the OpenAI client enhancement), the architecture provides a solid foundation with SSL verification properly configured. The client ensures secure communication, proper resource management, and a smooth developer experience when building AI-powered applications with external tool access.
+The Secure Anthropic MCP Client demonstrates a production-ready integration pattern for connecting Claude with OAuth-protected backend services. It implements comprehensive security measures including proper SSL/TLS verification and full JWT signature validation using public keys from the JWKS endpoint. The client handles Anthropic's specific conversation flow with tool results, provides excellent error handling and user feedback, and includes graceful degradation for development environments. With both SSL verification and JWT validation properly implemented, the architecture provides a secure foundation for building AI-powered applications with external tool access. The client ensures secure communication, proper resource management, and a smooth developer experience across development and production environments.
