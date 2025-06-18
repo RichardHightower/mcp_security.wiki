@@ -237,7 +237,7 @@ graph TB
     
     subgraph "Storage Layer"
         S1[In-Memory Storage]
-        S2[Redis Client<br/>(Placeholder)]
+        S2[Redis Client<br/>Placeholder]
     end
     
     subgraph "MCP Server"
