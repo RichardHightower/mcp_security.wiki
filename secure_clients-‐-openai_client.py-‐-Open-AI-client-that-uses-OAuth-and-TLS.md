@@ -8,6 +8,9 @@
 
 This client demonstrates secure integration between OpenAI's chat API and an OAuth-protected MCP (Model Context Protocol) server. It implements a complete security flow including OAuth token management, SSL/TLS verification, scope-based permissions, and comprehensive error handling.
 
+![image](https://github.com/user-attachments/assets/48635e86-2260-420d-89b1-7de60902ac1b)
+
+
 ### Key Features
 
 - OAuth 2.0 client credentials flow for authentication
