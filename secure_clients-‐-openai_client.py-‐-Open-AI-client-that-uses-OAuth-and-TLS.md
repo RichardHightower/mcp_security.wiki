@@ -680,7 +680,7 @@ async def main():
 - ✅ Use HTTPS URLs for all endpoints
 - ✅ Configure proper CA certificates
 - ✅ Secure storage for client credentials
-- ✅ Enable JWT signature verification
+- ✅ <del>Enable JWT signature verification</del> We did this.. see updated section.
 - ✅ Set appropriate token expiration
 - ✅ Monitor rate limit headers
 - ✅ Implement comprehensive logging
